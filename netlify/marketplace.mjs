@@ -214,7 +214,6 @@ export async function marketplace(event,action){
  }
  if(action==='market-save-book'&&method==='POST'){
    authorizeAuthor(u);const existing=b.id?await ownBook(u,b.id):null;
-   if(existing?.status==='published'&&!u.isAdmin)throw new HttpError(409,'Kitabu kimechapishwa. Wasiliana na admin kuomba marekebisho.');
    if(!b.slug&&b.title)b.slug=clean(b.title,200).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100).replace(/-$/,'');
    const v=bookValues(b);if(!v.title||!v.slug||v.price_tzs===undefined)throw new HttpError(400,'Jaza jina, kiungo na bei.');
    const collision=await one('ebook_books',eq('slug',v.slug),'id');if(collision&&collision.id!==existing?.id)throw new HttpError(409,'Kiungo hiki kimetumika. Ongeza neno jingine kwenye kiungo.');
@@ -229,7 +228,7 @@ export async function marketplace(event,action){
  if(action==='market-submit-book'&&method==='POST'){
    const book=await ownBook(u,b.id);
    if(book.status==='published')return {published:true,already_published:true};
-   if(!['draft','changes_requested','rejected','submitted'].includes(book.status))throw new HttpError(409,'Rejesha kitabu kwenye rasimu kabla ya kukichapisha.');
+   if(!['draft','changes_requested','rejected','submitted','published'].includes(book.status))throw new HttpError(409,'Rejesha kitabu kwenye rasimu kabla ya kukichapisha.');
    const verified=await validatePublication(book);
    await insert('akili_product_versions',{book_id:book.id,actor_id:u.id,snapshot:book});
    await patch('ebook_books',eq('id',book.id),{...verified,status:'published',moderation_note:'',updated_at:new Date().toISOString()});
@@ -239,7 +238,7 @@ export async function marketplace(event,action){
  }
  if(action==='market-upload'&&method==='POST'){
    authorizeAuthor(u);const kind=clean(b.kind,20);const book=await ownBook(u,b.bookId);
-   if(!u.isAdmin&&!['draft','changes_requested','rejected','submitted'].includes(book.status))throw new HttpError(409,'Faili la kitabu hiki haliwezi kubadilishwa sasa.');
+   if(!u.isAdmin&&!['draft','changes_requested','rejected','submitted','published'].includes(book.status))throw new HttpError(409,'Faili la kitabu hiki haliwezi kubadilishwa sasa.');
    const image=kind==='cover',bucket=image?'ebook-assets':kind==='pdf'?'ebook-pdfs':kind==='preview'?'ebook-previews':null;
    const mime=clean(b.mime,100).split(';')[0].trim().toLowerCase();
    const ext=image?({'image/png':'png','image/jpeg':'jpg','image/webp':'webp'})[mime]:mime==='application/pdf'?'pdf':null;
@@ -252,7 +251,7 @@ export async function marketplace(event,action){
  }
  if(action==='market-complete-upload'&&method==='POST'){
    const book=await ownBook(u,b.bookId),kind=clean(b.kind,20),spec=uploadKinds[kind];
-   if(!u.isAdmin&&!['draft','changes_requested','rejected','submitted'].includes(book.status))throw new HttpError(409,'Kitabu hiki kimechapishwa. Wasiliana na admin kuomba marekebisho.');
+   if(!u.isAdmin&&!['draft','changes_requested','rejected','submitted','published'].includes(book.status))throw new HttpError(409,'Faili la kitabu hiki haliwezi kubadilishwa sasa.');
    if(!spec||typeof b.path!=='string'||!b.path.startsWith(book.id+'/')||!new RegExp('^'+book.id+'/[a-zA-Z0-9_-]+\\.(png|jpg|jpeg|webp|pdf)$').test(b.path))throw new HttpError(403,'Faili halihusiani na kitabu hiki.');
    const bytes=await storedBytes(spec.bucket,b.path,spec.max,kind==='cover'?'Jalada':kind==='pdf'?'PDF kamili':'Sampuli');
    let update={[spec.field]:b.path};
