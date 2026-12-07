@@ -76,6 +76,29 @@ export async function marketplace(event,action){
    const [books,settings]=await Promise.all([rows('ebook_books','select=*&status=eq.published&order=featured.desc,created_at.desc&limit=250'),one('ebook_site_settings','id=eq.1')]);
    return {experience_ready:await experienceReady(),books:books.map(publicBook),settings:{site_name:'AKILI STORE',hero_title:settings?.hero_title,hero_description:settings?.hero_description,primary_color:settings?.primary_color,contact:settings?.contact,support_email:settings?.support_email,about_author:settings?.about_author,about_book:settings?.about_book,contents:settings?.contents,author_avatar:assetUrl(settings?.logo_path),appearance:settings?.appearance||{design:'classic',mode:'normal'}},payments_enabled:process.env.SNIPPE_PAYMENTS_ENABLED==='true'};
  }
+ if(action==='catalog-page'&&method==='POST'){
+   const params=body(event);
+   const page=Number(params.page||1),limit=24;
+   if(!Number.isSafeInteger(page)||page<1||page>1000)throw new HttpError(400,'Ukurasa wa vitabu si sahihi.');
+   const category=clean(params.category,90);
+   const q=clean(params.q,80).normalize('NFKC').replace(/[^\p{L}\p{N}\s-]/gu,' ').replace(/\s+/g,' ').trim();
+   const sort={new:'featured.desc,created_at.desc,id.asc',low:'price_tzs.asc,id.asc',high:'price_tzs.desc,id.asc',az:'title.asc,id.asc'}[params.sort]||'featured.desc,created_at.desc,id.asc';
+   let query='select=*&status=eq.published&order='+sort+'&offset='+((page-1)*limit)+'&limit='+(limit+1);
+   if(category)query+='&'+eq('category',category);
+   if(q){
+     const pattern=encodeURIComponent('*'+q+'*');
+     query+='&or=(title.ilike.'+pattern+',author_name.ilike.'+pattern+',description.ilike.'+pattern+',category.ilike.'+pattern+')';
+   }
+   const books=await rows('ebook_books',query);
+   return {books:books.slice(0,limit).map(publicBook),hasMore:books.length>limit,page};
+ }
+ if(action==='public-book'&&method==='POST'){
+   const slug=String(body(event).slug||'');
+   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length>100)throw new HttpError(404,'Kitabu hakipatikani.');
+   const book=await one('ebook_books',eq('slug',slug)+'&status=eq.published');
+   if(!book)throw new HttpError(404,'Kitabu hakipatikani.');
+   return {book:publicBook(book)};
+ }
  if(action==='appearance'&&method==='GET'){
    const settings=await one('ebook_site_settings','id=eq.1','appearance,primary_color');
    return {appearance:settings?.appearance||{design:'classic',mode:'normal'},primary_color:settings?.primary_color||'#1D4ED8'};
