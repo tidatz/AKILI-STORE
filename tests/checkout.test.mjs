@@ -13,6 +13,7 @@ async function fixture(run,{admin=true,enabled=false,owned=false,verified=true}=
   const url=new URL(input),path=url.pathname,b=opts.body?JSON.parse(opts.body):null;state.reads++;
   if(url.hostname==='api.snippe.sh'){
    assert.equal(path,'/v1/payments');assert.equal(opts.method,'POST');state.providerCalls.push({body:b,headers:opts.headers});
+   if(state.timeoutOnce){state.timeoutOnce=false;throw new DOMException('Timed out','TimeoutError');}
    return response({status:'success',data:{reference:'provider-test-reference',status:'pending'}});
   }
   if(path==='/auth/v1/user')return response({id:uid,email:'owner@example.invalid',email_confirmed_at:verified?'2026-01-01':null,user_metadata:{role:'admin'}});
@@ -23,7 +24,7 @@ async function fixture(run,{admin=true,enabled=false,owned=false,verified=true}=
   if(path==='/rest/v1/akili_entitlements')return response(owned?[{user_id:uid,book_id:bookId}]:[]);
   if(path==='/rest/v1/ebook_books')return response([{id:bookId,title:'Real book',price_tzs:25000,status:'published',pdf_path:'private.pdf'}]);
   if(path==='/rest/v1/ebook_orders'){
-   if(opts.method==='POST'){state.order={id:orderId,status:'pending',...b};return response([state.order]);}
+   if(opts.method==='POST'){state.order={id:orderId,status:'pending',created_at:new Date().toISOString(),...b};return response([state.order]);}
    if(url.searchParams.has('customer_phone'))return response([]);
    return response(state.order?[state.order]:[]);
   }
@@ -87,3 +88,25 @@ test('a guest must supply a valid email and cannot turn a guest order into a dif
  const v={...body,verification:false,email:'guest@example.invalid'};assert.equal((await checkout(v,null)).status,201);
  assert.equal((await checkout(v,'session')).status,409);assert.equal(state.providerCalls.length,1);
 },{enabled:true}));
+
+
+test('an uncertain Snippe timeout keeps the order and the next submit reuses its exact payment key',async()=>fixture(async(state,checkout)=>{
+ state.timeoutOnce=true;
+ const first=await checkout();
+ assert.equal(first.status,503);assert.match((await first.json()).error,/Hatujathibitisha/);
+ assert.equal(state.order.status,'pending');assert.equal(state.payment,null);
+ const next=await checkout();
+ assert.equal(next.status,201);assert.equal(state.order.id,orderId);
+ assert.equal(state.providerCalls.length,2);
+ assert.deepEqual(state.providerCalls[0],state.providerCalls[1]);
+ assert.equal(state.payment.provider_reference,'provider-test-reference');
+}));
+
+test('do not submit a second provider request for an old unresolved checkout',async()=>fixture(async(state,checkout)=>{
+ state.timeoutOnce=true;
+ assert.equal((await checkout()).status,503);
+ state.order.created_at=new Date(Date.now()-24*60*60*1000).toISOString();
+ const next=await checkout();
+ assert.equal(next.status,409);assert.equal(state.providerCalls.length,1);
+ assert.equal(state.order.status,'pending');assert.equal(state.payment,null);
+}));

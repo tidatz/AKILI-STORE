@@ -3,7 +3,7 @@ import {experienceReady} from '../experience.mjs';
 import {HttpError,sha,randomToken,isUuid,clean,supa,rows,insert,patch,remove,eq,one,assetUrl,signFile,adminUser,snippe,verifyWebhook,applyPayment,generateAccess,emailAccess} from '../lib.mjs';
 import {createProtectedReaderFile} from '../reader-protection.mjs';
 import {bookPage} from '../book-page.mjs';
-import {storefrontPage,sitemap} from '../seo.mjs';
+import {authorPage,storefrontPage,sitemap} from '../seo.mjs';
 import {marketplace,currentUser,validatePublication,publicBook,entitled} from '../marketplace.mjs';
 import {receiveSms} from '../communications.mjs';
 import {emailAuthorSale} from '../author-notifications.mjs';
@@ -35,6 +35,9 @@ async function handle(event){
   }
   if(action==='store-page'&&method==='GET')return storefrontPage(event.queryStringParameters?.page||'home');
   if(action==='sitemap'&&method==='GET')return sitemap();
+  if(action==='author-page'&&['GET','HEAD'].includes(method)){
+    return authorPage({authorId:event.queryStringParameters?.authorId,slug:event.queryStringParameters?.slug});
+  }
   if(action==='book-page'&&method==='GET')return bookPage(event.queryStringParameters?.slug||'');
   const marketResult=await marketplace(event,action);
   if(marketResult!==undefined)return ok(marketResult);
@@ -94,6 +97,11 @@ async function handle(event){
     if(!verification&&b.referralToken){try{await attachAffiliateOrder(order,b.referralToken,bookId);}catch(error){console.error('Affiliate attribution was not attached:',error.message);}}
     const existing=await one('ebook_payments',eq('order_id',order.id));
     if(existing)return ok({orderId:order.id,status:order.status,amount_tzs:order.amount_tzs});
+    // Snippe idempotency keys are retained for 24 hours. Never start another
+    // charge on an old unresolved order once the provider may forget its key.
+    const retryAge=Date.now()-Date.parse(order.created_at);
+    if(retryAge>=23*60*60*1000)
+      throw new HttpError(409,'Ombi la awali linahitaji kuthibitishwa. Wasiliana na msaada kabla ya kulipa tena.');
     const words=order.customer_name.split(/\s+/);
     let configuredUrl;
     try {
@@ -101,13 +109,20 @@ async function handle(event){
       if(configuredUrl.protocol!=='https:' || configuredUrl.username || configuredUrl.password ||
          configuredUrl.pathname!=='/' || configuredUrl.search || configuredUrl.hash) throw Error('Invalid URL');
     }catch{throw new HttpError(503,'SITE_URL lazima iwe anwani ya HTTPS ya website.');}
-    const result=await snippe('/payments',{method:'POST',
+    let result;
+    try{result=await snippe('/payments',{method:'POST',
       headers:{'Idempotency-Key':'eb'+order.id.replace(/-/g,'').slice(0,25)},
       body:{payment_type:'mobile',details:{amount:order.amount_tzs,currency:'TZS'},
         phone_number:order.customer_phone,customer:{firstname:words[0],lastname:words.slice(1).join(' ')||words[0],email:order.customer_email},
         webhook_url:configuredUrl.origin+'/api?action=webhook',
-        metadata:{order_id:order.id,...(verification?{verification_test:true}:{})}}});
-    if(!result?.reference)throw new HttpError(502,'Payment reference haijarudi.');
+        metadata:{order_id:order.id,...(verification?{verification_test:true}:{})}}});}
+    catch(error){
+      if(error?.name!=='TimeoutError'&&error?.name!=='AbortError'&&!(error instanceof TypeError))throw error;
+      // A network error does not tell us whether Snippe received the request.
+      // Leave the existing order intact and reuse its idempotency key on retry.
+      throw new HttpError(503,'Hatujathibitisha ombi la malipo. Kagua simu yako, kisha jaribu fomu hii hii bila kubadili taarifa.');
+    }
+    if(!result?.reference)throw new HttpError(503,'Namba ya muamala bado haijapatikana. Kagua simu yako kabla ya kujaribu fomu hii tena.');
     try{await insert('ebook_payments',{order_id:order.id,provider_reference:result.reference,
       amount_tzs:order.amount_tzs,currency:'TZS',status:'pending'});}
     catch(error){

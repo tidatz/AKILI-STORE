@@ -7,10 +7,11 @@ const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-822
 const full=await PDFDocument.create();for(let i=0;i<7;i++)full.addPage();const pdf=await full.save();
 const png=await sharp({create:{width:12,height:18,channels:3,background:'#1d4ed8'}}).png().toBuffer();
 const baseBook={id,author_id:owner,author_name:'QA',title:'Maarifa',slug:'maarifa',category:'Biashara',price_tzs:500,cover_path:id+'/cover.png',pdf_path:id+'/full.pdf',preview_path:null,status:'draft'};
-const req=(action,values)=>app.fetch(new Request('https://store.test/api?action='+action,{method:'POST',headers:{Authorization:'Bearer qa','Content-Type':'application/json'},body:JSON.stringify(values)}));
-async function fixture(fn,{admin=false,role='author',author=owner,book=baseBook}={}){
+const orderId='44444444-4444-4444-8444-444444444444';
+const req=(action,values,{authenticated=true}={})=>app.fetch(new Request('https://store.test/api?action='+action,{method:'POST',headers:{...(authenticated?{Authorization:'Bearer qa'}:{}),'Content-Type':'application/json'},body:JSON.stringify(values)}));
+async function fixture(fn,{admin=false,role='author',author=owner,book=baseBook,paid=false,paidBookId=id}={}){
  const oldFetch=global.fetch,env={SUPABASE_URL:'https://database.test',SUPABASE_PUBLISHABLE_KEY:'public',SUPABASE_SERVICE_ROLE_KEY:'private'},prev=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env);
- let current={...book,author_id:author};const objects=new Map([['ebook-pdfs/'+id+'/full.pdf',pdf],['ebook-previews/'+id+'/sample.pdf',pdf],['ebook-assets/'+id+'/cover.png',png]]),patches=[],audit=[],notifications=[],writes=[];
+ let current={...book,author_id:author};const objects=new Map([['ebook-pdfs/'+id+'/full.pdf',pdf],['ebook-previews/'+id+'/sample.pdf',pdf],['ebook-assets/'+id+'/cover.png',png]]),patches=[],audit=[],notifications=[],writes=[],signed=[],versions=[];
  global.fetch=async(input,opts={})=>{
   const u=new URL(input),path=u.pathname,body=opts.body&&typeof opts.body==='string'?JSON.parse(opts.body):opts.body;
   if(path==='/auth/v1/user')return Response.json({id:owner,email:'qa@example.invalid',email_confirmed_at:'2026-01-01'});
@@ -23,14 +24,18 @@ async function fixture(fn,{admin=false,role='author',author=owner,book=baseBook}
   }
   if(path==='/rest/v1/akili_audit_logs'){audit.push(body);return Response.json([body]);}
   if(path==='/rest/v1/akili_notifications'){notifications.push(body);return Response.json([body]);}
-  if(path==='/rest/v1/akili_product_versions')return Response.json([body]);
-  if(path.startsWith('/storage/v1/object/upload/sign/'))return Response.json({url:path.replace('/storage/v1/object/upload/sign/','/object/upload/sign/')+'?token=upload'});
-  if(opts.method==='POST'&&path.startsWith('/storage/v1/object/sign/'))return Response.json({signedURL:path.replace('/storage/v1','')});
+  if(path==='/rest/v1/akili_product_versions'){versions.push(body);return Response.json([body]);}
+  if(path==='/rest/v1/akili_author_links'||path==='/rest/v1/akili_book_grants'||path==='/rest/v1/akili_reading_progress')return Response.json([]);
+  if(path==='/rest/v1/akili_entitlements')return Response.json(paid?[{order_id:orderId,book_id:id,user_id:owner}]:[]);
+  if(path==='/rest/v1/ebook_orders')return Response.json(paid?[{id:orderId,user_id:owner,book_id:paidBookId,status:'paid'}]:[]);
+  if(path==='/rest/v1/ebook_access_events')return Response.json([body]);
+  if(path.startsWith('/storage/v1/object/upload/sign/')){signed.push({path,body});return Response.json({url:path.replace('/storage/v1/object/upload/sign/','/object/upload/sign/')+'?token=upload'});}
+  if(opts.method==='POST'&&path.startsWith('/storage/v1/object/sign/')){signed.push({path,body});return Response.json({signedURL:path.replace('/storage/v1','')});}
   if(path.startsWith('/storage/v1/object/sign/')){const bytes=objects.get(path.slice('/storage/v1/object/sign/'.length));return bytes?new Response(bytes):new Response('',{status:404});}
-  if(path.startsWith('/storage/v1/object/ebook-previews/')){const key=path.slice('/storage/v1/object/'.length);objects.set(key,body);writes.push(key);return Response.json({Key:key});}
+  if(opts.method==='POST'&&(path.startsWith('/storage/v1/object/ebook-previews/')||path.startsWith('/storage/v1/object/ebook-reader-cache/'))){const key=path.slice('/storage/v1/object/'.length);objects.set(key,body);writes.push(key);return Response.json({Key:key});}
   throw Error('Unexpected URL '+path);
  };
- try{await fn({objects,patches,audit,notifications,writes,current:()=>current});}finally{global.fetch=oldFetch;for(const[k,v]of Object.entries(prev)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+ try{await fn({objects,patches,audit,notifications,writes,signed,versions,current:()=>current});}finally{global.fetch=oldFetch;for(const[k,v]of Object.entries(prev)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
 }
 test('attaching a full PDF saves only file fields, measures pages and creates a private sample',async()=>fixture(async d=>{
  const r=await req('market-complete-upload',{bookId:id,kind:'pdf',path:id+'/full.pdf',title:'Do not overwrite'});assert.equal(r.status,200,await r.clone().text());const result=await r.json();assert.equal(result.book.page_count,7);assert.equal(result.book.title,'Maarifa');assert.equal(result.book.status,'draft');assert.equal(d.patches[0].title,undefined);assert.equal(d.patches[0].pdf_path,id+'/full.pdf');assert.equal((await PDFDocument.load(d.objects.get('ebook-previews/'+result.book.preview_path))).getPageCount(),2);
@@ -45,9 +50,56 @@ test('upload completion rejects another book path and another author before any 
  await fixture(async d=>{assert.equal((await req('market-complete-upload',{bookId:id,kind:'pdf',path:other+'/full.pdf'})).status,403);assert.equal(d.patches.length,0);});
  await fixture(async d=>{assert.equal((await req('market-complete-upload',{bookId:id,kind:'pdf',path:id+'/full.pdf'})).status,403);assert.equal(d.patches.length,0);},{author:other});
 });
-test('readers and authors of published books cannot replace live files',async()=>{
- for(const options of [{role:'reader'},{book:{...baseBook,status:'published'}}])await fixture(async d=>{assert.ok([403,409].includes((await req('market-upload',{bookId:id,kind:'pdf',mime:'application/pdf',size:pdf.length})).status));assert.equal(d.patches.length,0);},options);
+const published={...baseBook,status:'published'};
+const pdfUpload={bookId:id,kind:'pdf',mime:'application/pdf',size:pdf.length};
+test('readers and non-owning authors cannot sign, attach or inspect published book files',async()=>{
+ for(const options of [{role:'reader'},{author:other}])await fixture(async d=>{
+  assert.equal((await req('market-upload',pdfUpload)).status,403);
+  assert.equal((await req('market-complete-upload',{bookId:id,kind:'pdf',path:published.pdf_path})).status,403);
+  assert.equal((await req('market-inspect-file',{bookId:id,kind:'pdf'})).status,403);
+  assert.deepEqual([d.signed.length,d.patches.length,d.versions.length,d.writes.length],[0,0,0,0]);
+ },{book:published,...options});
 });
+test('owning author replaces a validated PDF in a published book without deleting the previous object',async()=>fixture(async d=>{
+ const r=await req('market-upload',pdfUpload);assert.equal(r.status,200,await r.clone().text());
+ const {url,path}=await r.json();assert.ok(path.startsWith(id+'/'));assert.notEqual(path,published.pdf_path);
+ assert.equal(new URL(url).pathname,'/storage/v1/object/upload/sign/ebook-pdfs/'+path);
+ d.objects.set('ebook-pdfs/'+path,pdf);
+ const complete=await req('market-complete-upload',{bookId:id,kind:'pdf',path});assert.equal(complete.status,200,await complete.clone().text());
+ assert.equal(d.current().status,'published');assert.equal(d.current().pdf_path,path);
+ assert.equal(d.current().title,published.title);assert.equal(d.current().price_tzs,published.price_tzs);
+ assert.equal(d.versions.length,1);assert.equal(d.versions[0].snapshot.pdf_path,published.pdf_path);
+ assert.ok(d.objects.has('ebook-pdfs/'+published.pdf_path));
+ assert.equal((await PDFDocument.load(d.objects.get('ebook-previews/'+d.current().preview_path))).getPageCount(),2);
+},{book:published}));
+test('invalid PDF replacement leaves published file and version unchanged',async()=>fixture(async d=>{
+ const r=await req('market-upload',pdfUpload);assert.equal(r.status,200,await r.clone().text());
+ const {path}=await r.json();d.objects.set('ebook-pdfs/'+path,Buffer.from('not a PDF'));
+ assert.equal((await req('market-complete-upload',{bookId:id,kind:'pdf',path})).status,400);
+ assert.equal(d.current().pdf_path,published.pdf_path);
+ assert.deepEqual([d.patches.length,d.versions.length,d.writes.length],[0,0,0]);
+},{book:published}));
+test('guest gets only the signed sample while an entitled reader gets a protected copy after archive',async()=>{
+ await fixture(async d=>{
+  const r=await req('preview',{bookId:id},{authenticated:false});assert.equal(r.status,200,await r.clone().text());
+  assert.match((await r.json()).url,/\/object\/sign\/ebook-previews\//);
+  assert.equal(d.signed.length,1);assert.equal(d.signed[0].body.expiresIn,300);
+  assert.equal((await req('market-access',{bookId:id,purpose:'read'},{authenticated:false})).status,401);
+  assert.equal(d.signed.length,1);
+ },{book:{...published,preview_path:id+'/public-sample.pdf'}});
+ await fixture(async d=>{
+  const r=await req('market-access',{bookId:id,purpose:'read'});assert.equal(r.status,200,await r.clone().text());
+  const data=await r.json();assert.equal(data.protected,true);assert.match(data.url,/\/object\/sign\/ebook-reader-cache\//);
+  const protectedPdf=await PDFDocument.load(d.objects.get(d.writes[0]));
+  assert.equal(protectedPdf.getPageCount(),7);assert.match(protectedPdf.getTitle(),/Protected Reader Copy/);
+  assert.equal((await req('preview',{bookId:id},{authenticated:false})).status,404);
+  assert.equal((await req('market-access',{bookId:id,purpose:'download'})).status,403);
+ },{role:'reader',book:{...published,status:'archived'},paid:true});
+});
+test('paid entitlement must match the same book as the supporting order',async()=>fixture(async d=>{
+ const r=await req('market-access',{bookId:id,purpose:'read'});
+ assert.equal(r.status,403);assert.equal(d.signed.length,0);assert.equal(d.writes.length,0);
+},{role:'reader',book:published,paid:true,paidBookId:other}));
 test('the signed upload is book-scoped and permits retrying the same unique object',async()=>fixture(async()=>{
  const r=await req('market-upload',{bookId:id,kind:'pdf',mime:'application/pdf',size:pdf.length});assert.equal(r.status,200,await r.clone().text());const v=await r.json();assert.ok(v.path.startsWith(id+'/'));assert.ok(v.url.startsWith('https://database.test/storage/v1/object/upload/sign/ebook-pdfs/'+id+'/'));
 }));

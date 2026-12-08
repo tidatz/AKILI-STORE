@@ -71,3 +71,12 @@ test('a paid buyer library receives a personalized protected reader copy and can
  if(opts.method==='POST'&&url.searchParams.get('on_conflict')!=='user_id,book_id')return new Response(JSON.stringify({code:'23505',message:'duplicate key value violates unique constraint akili_entitlements_user_id_book_id_key'}),{status:409});
  return [{book_id:bookId,user_id:uid,order_id:other}];
 }}));
+
+test('author withdrawal rejects 9,999 before reserving funds and queues 10,000',async()=>mock('author',async calls=>{
+ const endpoint='/rest/v1/rpc/akili_request_withdrawal';
+ const low=await request('market-withdraw',{amount_tzs:9999,phone:'0712345678'});
+ assert.equal(low.status,400);assert.equal(calls.some(c=>c.path===endpoint),false);
+ const exact=await request('market-withdraw',{amount_tzs:10000,phone:'0712345678'});
+ assert.equal(exact.status,200);
+ assert.deepEqual(JSON.parse(calls.find(c=>c.path===endpoint).opts.body),{p_user_id:uid,p_amount:10000,p_phone:'255712345678'});
+},{'/rest/v1/rpc/akili_request_withdrawal':()=>other}));

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {authorStorefrontPath,publicAuthor} from './public-authors.mjs';
 import {uploadKinds,storedBytes,pdfFiles,verifyCover} from './publication.mjs';
 import {appearance,publicAuthorLink,experienceAction,experienceReady} from './experience.mjs';
 import {HttpError,clean,isUuid,sha,randomToken,supa,rows,one,insert,patch,eq,assetUrl,signFile,adminUser} from './lib.mjs';
@@ -8,9 +9,10 @@ import {authorVerifiedSms,emailAuthorBookDecision} from './author-notifications.
 import {smsConfig,smsStatus} from './sms-config.mjs';
 import {affiliateAction,affiliateReady,publicAffiliateVisit} from './affiliates.mjs';
 
+const AUTHOR_WITHDRAWAL_MIN_TZS=10000, AUTHOR_WITHDRAWAL_FEE_TZS=2000;
 const uuid=value=>{if(!isUuid(value))throw new HttpError(400,'Kitambulisho si sahihi.');return value;};
 const body=event=>{if((event.body||'').length>40000)throw new HttpError(413,'Taarifa ni nyingi.');try{return JSON.parse(event.body||'{}');}catch{throw new HttpError(400,'Taarifa si sahihi.');}};
-export const publicBook=b=>({id:b.id,slug:b.slug,title:b.title,subtitle:b.subtitle,description:b.description,price_tzs:b.price_tzs,cover_url:assetUrl(b.cover_path),author_name:b.author_name,category:b.category,language:b.language,page_count:b.page_count,has_preview:!!b.preview_path});
+export const publicBook=b=>({id:b.id,slug:b.slug,title:b.title,subtitle:b.subtitle,description:b.description,price_tzs:b.price_tzs,cover_url:assetUrl(b.cover_path),author_name:b.author_name,author_path:b.status==='published'?authorStorefrontPath(b.author_id):'',category:b.category,language:b.language,page_count:b.page_count,has_preview:!!b.preview_path});
 const safeUser=u=>({id:u.id,email:u.email,display_name:u.profile.display_name,phone:u.profile.phone,bio:u.profile.bio,role:u.isAdmin?'admin':u.profile.role,status:u.profile.status,appearance:{}});
 export async function currentUser(event,{optional=false}={}){
  const token=String(event.headers?.authorization||event.headers?.Authorization||'').replace(/^Bearer\s+/i,'');
@@ -47,7 +49,7 @@ export async function entitled(u,id){
  const access=await one('akili_entitlements',eq('user_id',u.id)+'&'+eq('book_id',uuid(id))+'&revoked_at=is.null');
  if(!access)throw new HttpError(403,'Nunua kitabu hiki kwanza.');
  const order=await one('ebook_orders',eq('id',access.order_id));
- if(order?.status!=='paid'||order.user_id!==u.id)throw new HttpError(403,'Malipo hayajathibitishwa.');
+ if(order?.status!=='paid'||order.user_id!==u.id||order.book_id!==id)throw new HttpError(403,'Malipo hayajathibitishwa.');
  return access;
 }
 export async function validatePublication(b){
@@ -116,14 +118,9 @@ export async function marketplace(event,action){
  }
  if(action==='author-link'&&method==='POST')return publicAuthorLink(body(event).token);
  if(action==='public-author'&&['GET','POST'].includes(method)){
-   const slug=String(method==='POST'?body(event).slug:event.queryStringParameters?.slug||'').toLowerCase();
-   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length>100)throw new HttpError(404,'Mwandishi hakupatikana.');
-   const authors=await rows('akili_profiles','select=user_id,display_name,bio,role,status,deleted_at&role=eq.author&status=eq.active&limit=1000');
-   const matches=authors.filter(p=>!p.deleted_at&&String(p.display_name||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')===slug);
-   if(matches.length!==1)throw new HttpError(matches.length?409:404,matches.length?'Jina la mwandishi halitambulishi akaunti moja.':'Mwandishi hakupatikana.');
-   const author=matches[0];
-   const books=await rows('ebook_books','select=*&'+eq('author_id',author.user_id)+'&status=eq.published&order=featured.desc,created_at.desc&limit=250');
-   return {author:{display_name:author.display_name,bio:author.bio||''},books:books.map(publicBook)};
+   const query=method==='POST'?body(event):event.queryStringParameters||{};
+   const {author,books,canonical_path}=await publicAuthor({authorId:query.authorId,slug:query.slug});
+   return {author,books:books.map(publicBook),canonical_path};
  }
  if(!action.startsWith('market-'))return undefined;
  const u=await currentUser(event),b=method==='POST'?body(event):{};
@@ -210,7 +207,7 @@ export async function marketplace(event,action){
    const customerOrders=books.length?await rows('ebook_orders','select=id,book_id,customer_name,customer_email,customer_phone,amount_tzs,currency,status,created_at,paid_at&book_id=in.('+books.map(x=>x.id).join(',')+')&status=in.(paid,pending,failed)&order=created_at.desc&limit=1000'):[];
    const sales=new Map();for(const entry of ledgerRows.filter(x=>x.order_id)){const prior=sales.get(entry.order_id);if(prior){prior.amount_tzs+=entry.amount_tzs;if(Date.parse(entry.created_at)<Date.parse(prior.created_at))prior.created_at=entry.created_at;}else sales.set(entry.order_id,{...entry});}
    const ledger=[...sales.values()],earned=ledger.reduce((s,x)=>s+x.amount_tzs,0)+ledgerRows.filter(x=>x.account==='author_adjustment').reduce((s,x)=>s+x.amount_tzs,0)-ledgerRows.filter(x=>x.account==='author_reversal').reduce((s,x)=>s+x.amount_tzs,0),reserved=withdrawals.filter(x=>x.status!=='declined').reduce((s,x)=>s+x.amount_tzs,0);
-   return {books:books.map(x=>({...x,cover_url:assetUrl(x.cover_path)})),ledger,customerOrders,withdrawals,balance:{earned,available:earned-reserved,pending:withdrawals.filter(x=>x.status==='pending').reduce((s,x)=>s+x.amount_tzs,0),withdrawn:withdrawals.filter(x=>x.status==='paid').reduce((s,x)=>s+x.amount_tzs-x.fee_tzs,0)},policy:{...settings,withdrawal_min_tzs:2001,withdrawal_fee_tzs:2000}};
+   return {books:books.map(x=>({...x,cover_url:assetUrl(x.cover_path)})),ledger,customerOrders,withdrawals,balance:{earned,available:earned-reserved,pending:withdrawals.filter(x=>x.status==='pending').reduce((s,x)=>s+x.amount_tzs,0),withdrawn:withdrawals.filter(x=>x.status==='paid').reduce((s,x)=>s+x.amount_tzs-x.fee_tzs,0)},policy:{...settings,withdrawal_min_tzs:AUTHOR_WITHDRAWAL_MIN_TZS,withdrawal_fee_tzs:AUTHOR_WITHDRAWAL_FEE_TZS}};
  }
  if(action==='market-save-book'&&method==='POST'){
    authorizeAuthor(u);const existing=b.id?await ownBook(u,b.id):null;
@@ -274,6 +271,7 @@ export async function marketplace(event,action){
  if(action==='market-withdraw'&&method==='POST'){
    authorizeAuthor(u);const amount=Number(b.amount_tzs);let phone=clean(b.phone,25).replace(/[^0-9]/g,'');if(phone.startsWith('0'))phone='255'+phone.slice(1);
    if(!Number.isSafeInteger(amount)||!/^255\d{9}$/.test(phone))throw new HttpError(400,'Jaza kiasi na namba sahihi.');
+   if(amount<AUTHOR_WITHDRAWAL_MIN_TZS)throw new HttpError(400,'Kiwango cha chini cha kutoa ni TSh 10,000.');
    const result=await supa('/rest/v1/rpc/akili_request_withdrawal',{method:'POST',body:{p_user_id:u.id,p_amount:amount,p_phone:phone}});await audit(u,'withdrawal.requested',String(result));return {requested:true};
  }
  if(!action.startsWith('market-admin-'))throw new HttpError(404,'Huduma haijapatikana.');
