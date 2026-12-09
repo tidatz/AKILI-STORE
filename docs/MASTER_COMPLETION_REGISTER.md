@@ -1,6 +1,6 @@
 # AKILI STORE — Master Completion Register
 
-Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–117. Counts from source rows: **57 P0 / 48 P1 / 12 P2**. Labels below are concise; ID maps to the owner's directive. `TESTED` means the scoped change or check passed locally, not a production closure. Unknown fields are pending, not passed. No candidate PR, preview or deployment exists yet.
+Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–117. Counts from source rows: **57 P0 / 48 P1 / 12 P2**. Labels below are concise; ID maps to the owner's directive. `TESTED` means the scoped change or check passed locally, not a production closure. Unknown fields are pending, not passed. Draft PR #18 head 3f777b4 passed GitHub CI; this separate System A patch remains local. No isolated hosted preview or new production release has been verified.
 
 
 ## Reader Storefront
@@ -79,12 +79,12 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 
 | ID | Original requirement | Priority | State | Cause / implementation / test or blocker |
 |---:|---|:---:|---|---|
-| 48 | Commission ya 10% inayokosekana | P0 | NOT STARTED | Pending discovery and verification |
-| 49 | Author 90% / affiliate 10% | P0 | INVESTIGATING | Live function uses sale amount and snapshot rate; exact 10% for every eligible campaign not proved |
-| 50 | Author 100% bila affiliate | P0 | NOT STARTED | Pending discovery and verification |
-| 51 | Production DB migration | P0 | INVESTIGATING | Current live function body markers verified; historical migration sequence not established |
-| 52 | Affiliate attribution | P0 | NOT STARTED | Pending discovery and verification |
-| 53 | Duplicate commissions | P0 | NOT STARTED | Pending discovery and verification |
+| 48 | Commission ya 10% inayokosekana | P0 | TESTED | Observed one historical attributed sale with no affiliate credit; local migration fixes newly finalized sales only. No backfill. |
+| 49 | Author 90% / affiliate 10% | P0 | TESTED | Fixed 90/10 confirmed on isolated DB for attribution snapshots at 0%, 10% and 20%; campaign UI/API no longer advertise a variable rate. |
+| 50 | Author 100% bila affiliate | P0 | TESTED | Isolated SQL settlement gives author 100% when there is no attribution. |
+| 51 | Production DB migration | P0 | BLOCKED | Guarded System A migration passed against schema-only verification; isolated hosted preview and separate production migration approval remain. |
+| 52 | Affiliate attribution | P0 | TESTED | Link attribution, old click compatibility, and self-referral rejection passed mocked API regressions; end-to-end provider workflow unverified. |
+| 53 | Duplicate commissions | P0 | TESTED | Repeated settlement produced no second ledger entries in isolated DB. Concurrent provider delivery remains unverified. |
 | 54 | Campaign management | P1 | NOT STARTED | Pending discovery and verification |
 | 55 | Affiliate dashboard na sales reports | P1 | NOT STARTED | Pending discovery and verification |
 | 56 | Affiliate withdrawals | P0 | NOT STARTED | Pending discovery and verification |
@@ -176,8 +176,8 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 | 112 | Review full-system audit branch | P0 | INVESTIGATING | 4 commits ahead of main; integrated current regression slice, remaining branch-wide approval pending |
 | 113 | E2E checkout | P0 | INVESTIGATING | Local checkout and guest email-to-reading verified in separate fixtures; end-to-end provider remains unverified |
 | 114 | E2E author workflow | P0 | NOT STARTED | Pending discovery and verification |
-| 115 | Preview verification | P0 | BLOCKED | Requires permission to write candidate to GitHub and isolated Vercel mapping |
-| 116 | Production verification | P0 | BLOCKED | No new production release; explicit later approval is required |
+| 115 | Preview verification | P0 | BLOCKED | Exact Draft PR #18 passed CI; no verified isolated hosted preview aligned to the intended release. |
+| 116 | Production verification | P0 | BLOCKED | Public site serves existing release; signed-off migration and separately approved, validated production rollout still required. |
 | 117 | Monitoring/error tracking | P1 | NOT STARTED | Pending discovery and verification |
 
 ## Evidence references
