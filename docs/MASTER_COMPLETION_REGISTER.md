@@ -49,13 +49,13 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 | ID | Original requirement | Priority | State | Cause / implementation / test or blocker |
 |---:|---|:---:|---|---|
 | 27 | Provider Unreachable | P0 | TESTED | Uncertain provider timeout preserves pending order and retry key; not a live payment |
-| 28 | Malipo yamefaulu lakini library haina kitabu | P0 | NOT STARTED | Pending discovery and verification |
+| 28 | Malipo yamefaulu lakini library haina kitabu | P0 | TESTED | Paid guest can reopen protected reading from email in local fixture; signed-in production records have entitlements; hosted flow not run |
 | 29 | Pending payments | P0 | INVESTIGATING | Pending works locally for established provider reference; recovery without reference needs work |
 | 30 | Cancelled/expired payments | P0 | NOT STARTED | Pending discovery and verification |
 | 31 | Snippe webhook verification | P0 | INVESTIGATING | Provider signing docs and code checked; no real webhook exercised |
 | 32 | Duplicate payment processing | P0 | INVESTIGATING | Same-key retry tests pass; transactional hosted reconciliation remains untested |
 | 33 | Payment reconciliation | P0 | NOT STARTED | Pending discovery and verification |
-| 34 | Purchase notifications | P1 | NOT STARTED | Pending discovery and verification |
+| 34 | Purchase notifications | P1 | TESTED | Distinct buyer receipt and credited-author sale SMS plus guest email passed local tests; live delivery pending |
 | 35 | Mitandao ya mobile money | P0 | BLOCKED | Merchant-specific mobile wallet coverage not confirmed |
 
 ## Wallet & Withdrawals
@@ -140,11 +140,11 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 |---:|---|:---:|---|---|
 | 87 | Panga dashboard upya | P1 | NOT STARTED | Pending discovery and verification |
 | 88 | Navigation | P1 | NOT STARTED | Pending discovery and verification |
-| 89 | Sales/wallet/customer analytics | P1 | NOT STARTED | Pending discovery and verification |
+| 89 | Sales/wallet/customer analytics | P1 | INVESTIGATING | Author-only paginated activity implemented; full sales/wallet/CRM analytics integration remains open |
 | 90 | Mobile responsiveness | P1 | NOT STARTED | Pending discovery and verification |
 | 91 | Error messages | P1 | NOT STARTED | Pending discovery and verification |
 | 92 | Loading/empty states | P2 | NOT STARTED | Pending discovery and verification |
-| 93 | Sales performance kwa kila kitabu | P1 | NOT STARTED | Pending discovery and verification |
+| 93 | Sales performance kwa kila kitabu | P1 | INVESTIGATING | Title-level paid activity tested; aggregated performance and hosted view still need proof |
 | 94 | Zana za marketing pamoja | P2 | NOT STARTED | Pending discovery and verification |
 | 95 | Author public profile management | P1 | NOT STARTED | Pending discovery and verification |
 
@@ -154,8 +154,8 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 |---:|---|:---:|---|---|
 | 96 | RLS | P0 | INVESTIGATING | RLS enabled on seven live tables; scope of effective policies not fully verified |
 | 97 | PDF kamili private | P0 | INVESTIGATING | Production full PDF and derived reader cache buckets are private; per-object paths and role policies not exhaustively verified |
-| 98 | Signed download URLs | P0 | INVESTIGATING | Protected reader URL redirection passes mocked workflow, production signed access not exercised |
-| 99 | Author isolation | P0 | INVESTIGATING | Book isolation fixture passes; wallet, customer, sales and marketing role isolation not fully verified |
+| 98 | Signed download URLs | P0 | INVESTIGATING | Guest fragment link unlocks only protected copy in test; revoked denied; hosted signed access not run |
+| 99 | Author isolation | P0 | INVESTIGATING | Author sales endpoint tests enforce ownership and omit customer contacts; broader isolation remains open |
 | 100 | Role-based access | P0 | NOT STARTED | Pending discovery and verification |
 | 101 | Financial audit logs | P0 | NOT STARTED | Pending discovery and verification |
 | 102 | Fraud prevention | P0 | NOT STARTED | Pending discovery and verification |
@@ -174,7 +174,7 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 | 110 | Database migrations | P0 | INVESTIGATING | One forward migration tested on PGlite only; full migration chain not checked |
 | 111 | Review PR #17 | P0 | TESTED | PR #17 one-line normalization reviewed; tested stable ID and legacy cases instead |
 | 112 | Review full-system audit branch | P0 | INVESTIGATING | 4 commits ahead of main; integrated current regression slice, remaining branch-wide approval pending |
-| 113 | E2E checkout | P0 | NOT STARTED | Pending discovery and verification |
+| 113 | E2E checkout | P0 | INVESTIGATING | Local checkout and guest email-to-reading verified in separate fixtures; end-to-end provider remains unverified |
 | 114 | E2E author workflow | P0 | NOT STARTED | Pending discovery and verification |
 | 115 | Preview verification | P0 | BLOCKED | Requires permission to write candidate to GitHub and isolated Vercel mapping |
 | 116 | Production verification | P0 | BLOCKED | No new production release; explicit later approval is required |
@@ -187,3 +187,7 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 - IDs 27, 29, 31–32: `netlify/functions/api.mjs`, `tests/checkout.test.mjs`. DB change: none. Snippe not contacted by tests.
 - IDs 39–41: `netlify/marketplace.mjs`, `public/market.js`, `supabase/migrations/20261208214240_author_withdrawal_minimum.sql`, Node and isolated PostgreSQL-compatible fixtures. No production migration.
 - All candidate changes currently exist as local patch changes against the verified baseline. No remote write, merge, preview, deployment or production migration was made. See the readiness and test execution reports.
+
+## Follow-up candidate, not yet uploaded
+
+Baseline for this add-on: Draft PR #18 head `63bb4c1614c98c109f3ee69e3b4dd1b3fe74108b`. Files: `netlify/lib.mjs`, `public/reader.js`, `netlify/buyer-receipts.mjs`, checkout settlement integration and author activity UI/API. Full Node suite: 148 passed, 0 failed. No migration needed for these add-ons; existing token and SMS delivery tables are reused. Preview/production: not verified.

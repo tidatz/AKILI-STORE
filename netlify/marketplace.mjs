@@ -201,6 +201,24 @@ export async function marketplace(event,action){
    await supa('/rest/v1/rpc/akili_accept_invitation',{method:'POST',body:{p_user_id:u.id,p_token_hash:invite.token_hash}});
    await audit(u,'author.accepted',invite.id);try{await authorVerifiedSms(u.id);}catch(error){console.error('Author verification SMS unavailable',error?.name||'provider_error');}return {accepted:true};
  }
+ if(action==='market-author-activity'&&method==='POST'){
+   authorizeAuthor(u);
+   const limit=25;
+   let cursor='';
+   if(b.before!==undefined){
+     const value=typeof b.before==='string'?b.before.split('|'):[];
+     if(value.length!==2||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value[0])||!Number.isFinite(Date.parse(value[0]))||!isUuid(value[1]))
+       throw new HttpError(400,'Kipimo cha ukurasa si sahihi.');
+     const stamp=encodeURIComponent(value[0]),id=value[1];
+     cursor='&or=(created_at.lt.'+stamp+',and(created_at.eq.'+stamp+',id.lt.'+id+'))';
+   }
+   const query='select=id,book_id,amount_tzs,paid_at,created_at,ebook_books!inner(id,title,author_id)&'+
+      eq('ebook_books.author_id',u.id)+'&status=eq.paid&verification_test=eq.false&order=created_at.desc,id.desc&limit='+(limit+1)+cursor;
+   const found=(await rows('ebook_orders',query)).filter(row=>row.ebook_books?.author_id===u.id&&row.ebook_books.id===row.book_id);
+   const page=found.slice(0,limit),last=page.at(-1);
+   return {sales:page.map(row=>({id:row.id,book_id:row.book_id,title:row.ebook_books.title,amount_tzs:row.amount_tzs,paid_at:row.paid_at||row.created_at})),
+     next:found.length>limit?last.created_at+'|'+last.id:null};
+ }
  if(action==='market-author-data'&&method==='GET'){
    authorizeAuthor(u);
    const [books,ledgerRows,withdrawals,settings]=await Promise.all([rows('ebook_books','select=*&'+eq('author_id',u.id)+'&order=created_at.desc'),rows('akili_ledger','select=order_id,amount_tzs,created_at&'+eq('author_id',u.id)+'&account=in.(author,author_adjustment,author_reversal)&order=created_at.desc'),rows('akili_withdrawals','select=*&'+eq('user_id',u.id)+'&order=created_at.desc'),one('ebook_site_settings','id=eq.1','withdrawal_min_tzs,withdrawal_fee_tzs')]);
