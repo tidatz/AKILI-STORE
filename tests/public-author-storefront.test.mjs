@@ -142,6 +142,8 @@ test('a direct shared book leads to its own author and checkout, including for a
  const path='/book/kitabu-cha-cafe';
  const response=await readPublic(path);assert.equal(response.status,200);
  const html=await response.text();
+ assert.match(html,/<main[^>]*class="book-focus"/);
+ assert.doesNotMatch(html,/<a[^>]+href="(?:\/|\/books|\/categories)"/);
  assert.ok(html.includes('<link rel="canonical" href="https://store.test'+path+'">'));
  assert.ok(html.includes('<meta property="og:url" content="https://store.test'+path+'">'));
  assert.match(html,/<meta property="og:image" content="https:\/\/db\.test\/storage\/v1\/object\/public\/ebook-assets\/cafe\.webp">/);
