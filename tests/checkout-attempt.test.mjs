@@ -7,3 +7,9 @@ test('an old unresolved same-tab checkout is not silently replaced with a new ch
  assert.equal(reuseCheckoutAttempt(saved,'other checkout'),null);
  assert.equal(reuseCheckoutAttempt(null,'same checkout'),null);
 });
+
+for(const [name,value] of [['undefined',undefined],['null',null],['empty',''],['whitespace','  '],['number',42],['object',{}],['boolean',false]]){
+ test('reject invalid fingerprint: '+name,()=>assert.equal(reuseCheckoutAttempt({fingerprint:value},value),null));
+}
+test('reject empty saved object',()=>assert.equal(reuseCheckoutAttempt({},'valid'),null));
+test('retain exact valid request object',()=>{const saved=Object.freeze({fingerprint:'valid',checkoutId:'original',clientSecret:'synthetic'});assert.equal(reuseCheckoutAttempt(saved,'valid'),saved)});
