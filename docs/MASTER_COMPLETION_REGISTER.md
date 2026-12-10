@@ -1,6 +1,6 @@
 # AKILI STORE — Master Completion Register
 
-Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review baseline: Draft PR #18 head `ea26ad5`; production storefront reference: `98bad5c`. `TESTED` means the scoped change or check passed in an isolated fixture or on the exact public surface explicitly named. It does not mean the whole requirement is closed. `NOT STARTED` means there is no evidence recorded in this register, not proof the feature is missing. A passing CI run is not a 117-item sign-off.
+Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review baseline: Draft PR #18 head `1427456`; production storefront reference: `98bad5c`. `TESTED` means the scoped change or check passed in an isolated fixture or on the exact public surface explicitly named. It does not mean the whole requirement is closed. `NOT STARTED` means there is no evidence recorded in this register, not proof the feature is missing. A passing CI run is not a 117-item sign-off.
 
 ## Reader Storefront
 
@@ -61,13 +61,13 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 
 | ID | Original requirement | Priority | State | Cause / implementation / test or blocker |
 |---:|---|:---:|---|---|
-| 36 | Automatic withdrawal | P0 | INVESTIGATING | Existing route reserves only, no automated payout processing verified |
+| 36 | Automatic withdrawal | P0 | INVESTIGATING | Author and affiliate routes can reserve once per supplied operation; no automatic payout dispatch exists in this tranche. |
 | 37 | Snippe Payout API | P0 | INVESTIGATING | Provider docs confirm API; no merchant sandbox credentials verified |
 | 38 | Routine withdrawals bila manual admin | P0 | INVESTIGATING | Current production code path/config for automated payout not verified |
 | 39 | Minimum TSh 10,000 | P0 | TESTED | TSh 10,000 UI and API guard + PGlite migration; live RPC still TSh 2,001 before approval |
 | 40 | Ada TSh 2,000 | P0 | TESTED | TSh 2,000 included in requested author amount; isolated DB test checks TSh 8,000 net from TSh 10,000 |
-| 41 | Zuia double withdrawals | P0 | INVESTIGATING | Reservation boundary tested; concurrent real transaction and duplicate payout not tested |
-| 42 | Rejesha salio baada ya definitive failure | P0 | NOT STARTED | Pending discovery and verification |
+| 41 | Zuia double withdrawals | P0 | INVESTIGATING | Atomic same-operation retry and unchanged fee/balance rules passed isolated SQL. A new operation can reserve separately; provider dispatch and multi-connection evidence remain open. |
+| 42 | Rejesha salio baada ya definitive failure | P0 | INVESTIGATING | Fixture confirms existing declined state releases its reserve without recreating the original request. No provider terminal-failure classification or automated release implemented. |
 | 43 | Wallet balance | P0 | TESTED | Scoped wallet totals handle paginated ledger and reserves; combined author/affiliate semantics still open. |
 | 44 | Admin Author Balance Management | P0 | TESTED | Admin authorization, operation idempotency, stale check, reserves and atomic audit rollback verified in local SQL. Migration unapplied. |
 | 45 | Wallet transaction history | P1 | NOT STARTED | Pending discovery and verification |
@@ -86,7 +86,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 53 | Duplicate commissions | P0 | TESTED | Repeated settlement produced no second ledger entries in isolated DB. Concurrent provider delivery remains unverified. |
 | 54 | Campaign management | P1 | NOT STARTED | Pending discovery and verification |
 | 55 | Affiliate dashboard na sales reports | P1 | NOT STARTED | Pending discovery and verification |
-| 56 | Affiliate withdrawals | P0 | NOT STARTED | Pending discovery and verification |
+| 56 | Affiliate withdrawals | P0 | INVESTIGATING | Active affiliate reservation and replay verified in isolated SQL; fee policy, shared balances and payout delivery not redefined or verified. |
 
 ## CRM
 

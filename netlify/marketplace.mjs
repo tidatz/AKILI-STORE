@@ -1,3 +1,4 @@
+import {reserveWithdrawal} from './withdrawal-reservation.mjs';
 import crypto from 'node:crypto';
 import {authorStorefrontPath,publicAuthor} from './public-authors.mjs';
 import {uploadKinds,storedBytes,pdfFiles,verifyCover} from './publication.mjs';
@@ -330,10 +331,8 @@ export async function marketplace(event,action){
    const path=b.kind==='pdf'?book.pdf_path:book.preview_path;if(!path)throw new HttpError(404,'Faili halipo.');return {url:await signFile(b.kind==='pdf'?'ebook-pdfs':'ebook-previews',path,300)};
  }
  if(action==='market-withdraw'&&method==='POST'){
-   authorizeAuthor(u);const amount=Number(b.amount_tzs);let phone=clean(b.phone,25).replace(/[^0-9]/g,'');if(phone.startsWith('0'))phone='255'+phone.slice(1);
-   if(!Number.isSafeInteger(amount)||!/^255\d{9}$/.test(phone))throw new HttpError(400,'Jaza kiasi na namba sahihi.');
-   if(amount<AUTHOR_WITHDRAWAL_MIN_TZS)throw new HttpError(400,'Kiwango cha chini cha kutoa ni TSh 10,000.');
-   const result=await supa('/rest/v1/rpc/akili_request_withdrawal',{method:'POST',body:{p_user_id:u.id,p_amount:amount,p_phone:phone}});await audit(u,'withdrawal.requested',String(result));return {requested:true};
+   authorizeAuthor(u);
+   return reserveWithdrawal(u.id,b,'author',AUTHOR_WITHDRAWAL_MIN_TZS);
  }
  if(!action.startsWith('market-admin-'))throw new HttpError(404,'Huduma haijapatikana.');
  if(!u.isAdmin)throw new HttpError(403,'Huna ruhusa ya admin.');

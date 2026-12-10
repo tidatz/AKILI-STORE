@@ -112,11 +112,17 @@ test('a paid buyer library receives a personalized protected reader copy and can
  return [{book_id:bookId,user_id:uid,order_id:other}];
 }}));
 
-test('author withdrawal rejects 9,999 before reserving funds and queues 10,000',async()=>mock('author',async calls=>{
- const endpoint='/rest/v1/rpc/akili_request_withdrawal';
- const low=await request('market-withdraw',{amount_tzs:9999,phone:'0712345678'});
- assert.equal(low.status,400);assert.equal(calls.some(c=>c.path===endpoint),false);
- const exact=await request('market-withdraw',{amount_tzs:10000,phone:'0712345678'});
- assert.equal(exact.status,200);
- assert.deepEqual(JSON.parse(calls.find(c=>c.path===endpoint).opts.body),{p_user_id:uid,p_amount:10000,p_phone:'255712345678'});
-},{'/rest/v1/rpc/akili_request_withdrawal':()=>other}));
+test('author withdrawal enforces the minimum and safely repeats the same reservation operation',async()=>mock('author',async calls=>{
+ const endpoint='/rest/v1/rpc/akili_reserve_withdrawal_once',operationId=bookId,phone='0712345678';
+ assert.equal((await request('market-withdraw',{amount_tzs:9999,phone,operationId})).status,400);
+ assert.equal((await request('market-withdraw',{amount_tzs:10000,phone})).status,400);
+ assert.equal(calls.some(c=>c.path===endpoint),false);
+ for(let i=0;i<2;i++){
+  const exact=await request('market-withdraw',{amount_tzs:10000,phone,operationId,userId:other,source:'affiliate'});
+  assert.equal(exact.status,200);assert.deepEqual(await exact.json(),{requested:true,id:other});
+ }
+ const attempts=calls.filter(c=>c.path===endpoint);
+ assert.equal(attempts.length,2);
+ for(const call of attempts)assert.deepEqual(JSON.parse(call.opts.body),{p_user_id:uid,p_operation_id:operationId,p_amount:10000,p_phone:'255712345678',p_source:'author'});
+ assert.ok(!calls.some(c=>c.path.endsWith('/akili_audit_logs')));
+},{'/rest/v1/rpc/akili_reserve_withdrawal_once':()=>other}));
