@@ -1,7 +1,6 @@
 # AKILI STORE — Master Completion Register
 
-Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–117. Counts from source rows: **57 P0 / 48 P1 / 12 P2**. Labels below are concise; ID maps to the owner's directive. `TESTED` means the scoped change or check passed locally, not a production closure. Unknown fields are pending, not passed. Draft PR #18 head 3f777b4 passed GitHub CI; this separate System A patch remains local. No isolated hosted preview or new production release has been verified.
-
+Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review baseline: Draft PR #18 head `2afac90d`; production storefront reference: `98bad5c`. `TESTED` means the scoped change or check passed in an isolated fixture or on the exact public surface explicitly named. It does not mean the whole requirement is closed. `NOT STARTED` means there is no evidence recorded in this register, not proof the feature is missing. A passing CI run is not a 117-item sign-off.
 
 ## Reader Storefront
 
@@ -9,13 +8,13 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 |---:|---|:---:|---|---|
 | 1 | Author Storefront | P0 | TESTED | Canonical ID routing and SSR • storefront suite |
 | 2 | Author ID katika viungo | P0 | TESTED | Links use stable author UUID • storefront suite |
-| 3 | Viungo vya zamani vya waandishi | P1 | TESTED | Redirect unambiguous historical links; refuse ambiguity • storefront suite |
+| 3 | Viungo vya zamani vya waandishi | P1 | INVESTIGATING | Unambiguous old links redirect; ambiguous Dr Swabur legacy slug fails closed. Canonical ID route works. |
 | 4 | Vitabu vya mwandishi husika pekee | P0 | TESTED | Published books bound to exact author • storefront suite |
 | 5 | Preview za vitabu | P1 | NOT STARTED | Pending discovery and verification |
 | 6 | Search, categories, filters na sorting | P1 | NOT STARTED | Pending discovery and verification |
 | 7 | Carousel ya vitabu | P2 | NOT STARTED | Pending discovery and verification |
 | 8 | Picha za WhatsApp | P1 | NOT STARTED | Pending discovery and verification |
-| 9 | Direct book links | P1 | NOT STARTED | Pending discovery and verification |
+| 9 | Direct book links | P1 | TESTED | All 11 public book URLs verified on 98bad5c; exact book page, no catalog nav, correct checkout link. |
 
 ## Author Onboarding & Access
 
@@ -50,13 +49,13 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 |---:|---|:---:|---|---|
 | 27 | Provider Unreachable | P0 | TESTED | Uncertain provider timeout preserves pending order and retry key; not a live payment |
 | 28 | Malipo yamefaulu lakini library haina kitabu | P0 | TESTED | Paid guest can reopen protected reading from email in local fixture; signed-in production records have entitlements; hosted flow not run |
-| 29 | Pending payments | P0 | INVESTIGATING | Pending works locally for established provider reference; recovery without reference needs work |
-| 30 | Cancelled/expired payments | P0 | NOT STARTED | Pending discovery and verification |
-| 31 | Snippe webhook verification | P0 | INVESTIGATING | Provider signing docs and code checked; no real webhook exercised |
-| 32 | Duplicate payment processing | P0 | INVESTIGATING | Same-key retry tests pass; transactional hosted reconciliation remains untested |
-| 33 | Payment reconciliation | P0 | NOT STARTED | Pending discovery and verification |
+| 29 | Pending payments | P0 | TESTED | Same-attempt retry, bounded age, and read-only aged/unmatched order queue covered; provider reconciliation remains open. |
+| 30 | Cancelled/expired payments | P0 | TESTED | Fixtures reject false success for expired/cancelled attempts; external confirmation remains open. |
+| 31 | Snippe webhook verification | P0 | TESTED | Invalid signature rejected and authoritative status checked in isolated API regression; no real webhook. |
+| 32 | Duplicate payment processing | P0 | TESTED | Same request key and replayed verified event covered; isolated SQL prevents duplicate settlement. No hosted proof. |
+| 33 | Payment reconciliation | P0 | INVESTIGATING | Read-only stale/unmatched reference queue is in the draft. Matching to authoritative merchant records is not verified. |
 | 34 | Purchase notifications | P1 | TESTED | Distinct buyer receipt and credited-author sale SMS plus guest email passed local tests; live delivery pending |
-| 35 | Mitandao ya mobile money | P0 | BLOCKED | Merchant-specific mobile wallet coverage not confirmed |
+| 35 | Mitandao ya mobile money | P0 | BLOCKED | Merchant-specific coverage unverified. Snippe reported a Mixx by Yas collection issue; recovery and store impact not established. |
 
 ## Wallet & Withdrawals
 
@@ -69,8 +68,8 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 | 40 | Ada TSh 2,000 | P0 | TESTED | TSh 2,000 included in requested author amount; isolated DB test checks TSh 8,000 net from TSh 10,000 |
 | 41 | Zuia double withdrawals | P0 | INVESTIGATING | Reservation boundary tested; concurrent real transaction and duplicate payout not tested |
 | 42 | Rejesha salio baada ya definitive failure | P0 | NOT STARTED | Pending discovery and verification |
-| 43 | Wallet balance | P0 | NOT STARTED | Pending discovery and verification |
-| 44 | Admin Author Balance Management | P0 | NOT STARTED | Pending discovery and verification |
+| 43 | Wallet balance | P0 | TESTED | Scoped wallet totals handle paginated ledger and reserves; combined author/affiliate semantics still open. |
+| 44 | Admin Author Balance Management | P0 | TESTED | Admin authorization, operation idempotency, stale check, reserves and atomic audit rollback verified in local SQL. Migration unapplied. |
 | 45 | Wallet transaction history | P1 | NOT STARTED | Pending discovery and verification |
 | 46 | Downloadable statements | P1 | NOT STARTED | Pending discovery and verification |
 | 47 | Withdrawal notifications | P1 | NOT STARTED | Pending discovery and verification |
@@ -125,14 +124,14 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 |---:|---|:---:|---|---|
 | 77 | Vitabu vitafutike Google | P1 | NOT STARTED | Pending discovery and verification |
 | 78 | Dynamic titles/descriptions | P1 | NOT STARTED | Pending discovery and verification |
-| 79 | Dynamic XML sitemap | P1 | NOT STARTED | Pending discovery and verification |
-| 80 | Robots.txt | P1 | NOT STARTED | Pending discovery and verification |
-| 81 | Book structured data | P1 | NOT STARTED | Pending discovery and verification |
-| 82 | Author structured data | P1 | NOT STARTED | Pending discovery and verification |
+| 79 | Dynamic XML sitemap | P1 | TESTED | Sitemap route present on public release; full indexing excluded. |
+| 80 | Robots.txt | P1 | TESTED | Robots routing checked on public release; private paths kept distinct from public author paths. |
+| 81 | Book structured data | P1 | TESTED | Public book structured data checked; Google indexing not established. |
+| 82 | Author structured data | P1 | TESTED | Public author structured data checked; Google indexing not established. |
 | 83 | Canonical URLs | P1 | TESTED | Author canonical metadata tested locally; other routes not all verified |
-| 84 | Open Graph | P1 | NOT STARTED | Pending discovery and verification |
-| 85 | Search Console indexing verification | P1 | NOT STARTED | Pending discovery and verification |
-| 86 | Search-friendly author pages | P1 | TESTED | Author HTML served with profile metadata in local fixtures |
+| 84 | Open Graph | P1 | TESTED | Public book Open Graph values checked; actual WhatsApp card remains open under #8. |
+| 85 | Search Console indexing verification | P1 | NOT STARTED | Actual Search Console indexing unverified; sitemap or local test does not prove indexing. |
+| 86 | Search-friendly author pages | P1 | TESTED | Canonical author route metadata, eligibility and sitemap/discovery verified locally; production and Search Console still pending. |
 
 ## Author Dashboard & UI/UX
 
@@ -157,7 +156,7 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 | 98 | Signed download URLs | P0 | INVESTIGATING | Guest fragment link unlocks only protected copy in test; revoked denied; hosted signed access not run |
 | 99 | Author isolation | P0 | INVESTIGATING | Author sales endpoint tests enforce ownership and omit customer contacts; broader isolation remains open |
 | 100 | Role-based access | P0 | NOT STARTED | Pending discovery and verification |
-| 101 | Financial audit logs | P0 | NOT STARTED | Pending discovery and verification |
+| 101 | Financial audit logs | P0 | INVESTIGATING | Atomic audit entry added for admin wallet adjustment; wider ledger/admin audit coverage not complete. |
 | 102 | Fraud prevention | P0 | NOT STARTED | Pending discovery and verification |
 | 103 | Backup/recovery | P1 | NOT STARTED | Pending discovery and verification |
 | 104 | Terms/Privacy/Refund | P1 | NOT STARTED | Pending discovery and verification |
@@ -170,24 +169,18 @@ Baseline: `dcff48022b02e0be68979e3b48db789122f38a93`. Scope: original IDs 1–11
 | 106 | Regressioni ya book-workflow.test.mjs | P0 | TESTED | Historic failure reproduced, then suite passed after focused change |
 | 107 | Author permission tests | P0 | TESTED | Reader/non-owner denied before signing/upload/inspect; owner valid replacement passes in fixtures |
 | 108 | Affiliate integration tests | P0 | NOT STARTED | Pending discovery and verification |
-| 109 | Withdrawal integration tests | P0 | NOT STARTED | Pending discovery and verification |
+| 109 | Withdrawal integration tests | P0 | INVESTIGATING | Isolated threshold, fee, grants and reservation pass; external payouts and definitive-failure recovery remain open. |
 | 110 | Database migrations | P0 | INVESTIGATING | One forward migration tested on PGlite only; full migration chain not checked |
 | 111 | Review PR #17 | P0 | TESTED | PR #17 one-line normalization reviewed; tested stable ID and legacy cases instead |
 | 112 | Review full-system audit branch | P0 | INVESTIGATING | 4 commits ahead of main; integrated current regression slice, remaining branch-wide approval pending |
-| 113 | E2E checkout | P0 | INVESTIGATING | Local checkout and guest email-to-reading verified in separate fixtures; end-to-end provider remains unverified |
+| 113 | E2E checkout | P0 | INVESTIGATING | One isolated API test connects checkout, invalid signature, pending verification, replay, and buyer library. Real Snippe-to-library remains unverified. |
 | 114 | E2E author workflow | P0 | NOT STARTED | Pending discovery and verification |
 | 115 | Preview verification | P0 | BLOCKED | Exact Draft PR #18 passed CI; no verified isolated hosted preview aligned to the intended release. |
 | 116 | Production verification | P0 | BLOCKED | Public site serves existing release; signed-off migration and separately approved, validated production rollout still required. |
 | 117 | Monitoring/error tracking | P1 | NOT STARTED | Pending discovery and verification |
 
-## Evidence references
-
-- IDs 1–4, 83, 86, 111: `docs/AUTHOR_STOREFRONT_REVIEW.md`, `netlify/public-authors.mjs`, server routes, `public/market.js`, `vercel.json`, `tests/public-author-storefront.test.mjs`. DB change: none. Production/preview: pending.
-- IDs 16–17, 19, 22, 98–99, 106–107: `netlify/marketplace.mjs`, `tests/book-workflow.test.mjs`. DB change: none. Proof is limited to synthetic API/Storage fixtures; broader authorization/purchase policy remains pending.
-- IDs 27, 29, 31–32: `netlify/functions/api.mjs`, `tests/checkout.test.mjs`. DB change: none. Snippe not contacted by tests.
-- IDs 39–41: `netlify/marketplace.mjs`, `public/market.js`, `supabase/migrations/20261208214240_author_withdrawal_minimum.sql`, Node and isolated PostgreSQL-compatible fixtures. No production migration.
-- All candidate changes currently exist as local patch changes against the verified baseline. No remote write, merge, preview, deployment or production migration was made. See the readiness and test execution reports.
-
-## Follow-up candidate, not yet uploaded
-
-Baseline for this add-on: Draft PR #18 head `63bb4c1614c98c109f3ee69e3b4dd1b3fe74108b`. Files: `netlify/lib.mjs`, `public/reader.js`, `netlify/buyer-receipts.mjs`, checkout settlement integration and author activity UI/API. Full Node suite: 148 passed, 0 failed. No migration needed for these add-ons; existing token and SMS delivery tables are reused. Preview/production: not verified.
+## Evidence references and handoff
+- Public baseline `98bad5c`: IDs 1, 2, 4, 9, 79–84 checked on applicable routes. This does not certify the other 107 requirements.
+- Draft verification: `npm run check`, `npm run build`, and `npm test`; see exact head and GitHub Actions result before acceptance.
+- Isolated database evidence: `tests/database/payment-settlement.mjs`, `withdrawal-minimum.mjs`, and `admin-author-balance.mjs`. No database migration, real payment, payout, SMS delivery, or production deployment was performed for this candidate.
+- Next: #36–42 withdrawal lifecycle, #10–15 and #114 onboarding/end-to-end roles, and verification of unproven CRM, marketing and catalog features. Keep infrastructure-only items open until independently verified with approval. See [release runbook](DEPLOYMENT_AND_ROLLBACK_RUNBOOK.md).

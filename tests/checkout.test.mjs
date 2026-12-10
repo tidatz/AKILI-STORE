@@ -1,35 +1,61 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
 import app from '../api/index.js';
 
 const uid='11111111-1111-4111-8111-111111111111',bookId='22222222-2222-4222-8222-222222222222',orderId='33333333-3333-4333-8333-333333333333',checkoutId='44444444-4444-4444-8444-444444444444';
 const body={bookId,checkoutId,name:'Store Owner',phone:'0712345678',clientSecret:'a'.repeat(64),verification:true};
 const response=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
 async function fixture(run,{admin=true,enabled=false,owned=false,verified=true}={}){
- const env={SUPABASE_URL:'https://database.test',SUPABASE_SERVICE_ROLE_KEY:'server-test',SUPABASE_PUBLISHABLE_KEY:'public-test',SNIPPE_API_KEY:'snippe-test',SNIPPE_WEBHOOK_SECRET:'webhook-test',SNIPPE_PAYMENTS_ENABLED:String(enabled),SITE_URL:'https://store.test'};
+ const env={SUPABASE_URL:'https://database.test',SUPABASE_SERVICE_ROLE_KEY:'server-test',SUPABASE_PUBLISHABLE_KEY:'public-test',SNIPPE_API_KEY:'snippe-test',SNIPPE_WEBHOOK_SECRET:'webhook-test',SNIPPE_PAYMENTS_ENABLED:String(enabled),SITE_URL:'https://store.test',RESEND_API_KEY:'',EMAIL_FROM:'',EHUB_AUTHOR_SALE_SMS_ENABLED:'false',EHUB_BUYER_RECEIPT_SMS_ENABLED:'false'};
  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]])),original=global.fetch;
- Object.assign(process.env,env);const state={order:null,payment:null,providerCalls:[],reads:0};
+ Object.assign(process.env,env);const state={order:null,payment:null,providerCalls:[],reads:0,providerStatus:'pending',settlementEvents:[],entitlement:null};
  global.fetch=async(input,opts={})=>{
   const url=new URL(input),path=url.pathname,b=opts.body?JSON.parse(opts.body):null;state.reads++;
   if(url.hostname==='api.snippe.sh'){
+   if(opts.method==='GET'){
+     assert.equal(path,'/v1/payments/provider-test-reference');
+     return response({status:'success',data:{reference:'provider-test-reference',status:state.providerStatus,amount:{value:25000,currency:'TZS'},metadata:{order_id:orderId}}});
+   }
    assert.equal(path,'/v1/payments');assert.equal(opts.method,'POST');state.providerCalls.push({body:b,headers:opts.headers});
    if(state.timeoutOnce){state.timeoutOnce=false;throw new DOMException('Timed out','TimeoutError');}
    return response({status:'success',data:{reference:'provider-test-reference',status:'pending'}});
   }
+  assert.equal(url.hostname,'database.test','the fixture must never send traffic to a real host');
   if(path==='/auth/v1/user')return response({id:uid,email:'owner@example.invalid',email_confirmed_at:verified?'2026-01-01':null,user_metadata:{role:'admin'}});
   if(path==='/rest/v1/ebook_admins')return response(admin?[{user_id:uid}]:[]);
   if(path==='/rest/v1/akili_profiles')return response([{user_id:uid,email:'owner@example.invalid',role:'reader',status:'active'}]);
   if(path==='/rest/v1/akili_author_links')return response([]);
   if(path==='/rest/v1/akili_book_grants')return response([]);
-  if(path==='/rest/v1/akili_entitlements')return response(owned?[{user_id:uid,book_id:bookId}]:[]);
+  if(path==='/rest/v1/akili_reading_progress')return response([]);
+  if(path==='/rest/v1/akili_entitlements'){
+   if(opts.method==='POST'){
+     assert.deepEqual(b,{user_id:uid,book_id:bookId,order_id:orderId});
+     assert.equal(url.searchParams.get('on_conflict'),'user_id,book_id');
+     state.entitlement??=b;
+     return response([]);
+   }
+   return response(owned?[{user_id:uid,book_id:bookId}]:state.entitlement?[state.entitlement]:[]);
+  }
+  if(path==='/rest/v1/rpc/ebook_apply_payment_event'){
+   assert.equal(opts.method,'POST');state.settlementEvents.push(b);
+   if(state.order.status==='paid')return response(false);
+   assert.equal(b.p_status,'completed');
+   state.order.status='paid';
+   state.payment.status='completed';
+   state.entitlement={user_id:uid,book_id:bookId,order_id:orderId};
+   return response(true);
+  }
   if(path==='/rest/v1/ebook_books')return response([{id:bookId,title:'Real book',price_tzs:25000,status:'published',pdf_path:'private.pdf'}]);
   if(path==='/rest/v1/ebook_orders'){
    if(opts.method==='POST'){state.order={id:orderId,status:'pending',created_at:new Date().toISOString(),...b};return response([state.order]);}
+   if(opts.method==='PATCH')return response([]); // No historical paid guest orders in this fixture.
+   if(url.searchParams.get('status')==='eq.paid'&&state.order?.status!=='paid')return response([]);
    if(url.searchParams.has('customer_phone'))return response([]);
    return response(state.order?[state.order]:[]);
   }
   if(path==='/rest/v1/ebook_payments'){
-   if(opts.method==='POST'){state.payment=b;return response([b]);}
+   if(opts.method==='POST'){state.payment={...b,status:b.status||'pending'};return response([state.payment]);}
    return response(state.payment?[state.payment]:[]);
   }
   throw Error('Unexpected request '+path);
@@ -118,3 +144,36 @@ test('the server refuses an uncertain retry if its persisted checkout age cannot
  }
  assert.equal(state.providerCalls.length,1);
 }));
+
+test('ordinary checkout reaches the buyer library only after a verified signed settlement',async()=>fixture(async(state,checkout)=>{
+ const library=()=>app.fetch(new Request('https://store.test/api?action=market-library',{headers:{Authorization:'Bearer session'}}));
+ const raw=JSON.stringify({id:'evt_mock_paid',type:'payment.completed',data:{reference:'provider-test-reference',metadata:{order_id:orderId}}});
+ const time=String(Math.floor(Date.now()/1000));
+ const signature=createHmac('sha256','webhook-test').update(time+'.'+raw).digest('hex');
+ const webhook=sig=>app.fetch(new Request('https://store.test/api?action=webhook',{method:'POST',headers:{
+   'Content-Type':'application/json','X-Webhook-Timestamp':time,'X-Webhook-Signature':sig
+ },body:raw}));
+ assert.equal((await checkout({...body,verification:false})).status,201);
+ assert.equal(state.order.status,'pending');
+ let result=await library();
+ assert.equal(result.status,200);
+ assert.deepEqual((await result.json()).books,[]);
+ assert.equal((await webhook('0'.repeat(64))).status,401);
+ assert.equal(state.settlementEvents.length,0);
+ assert.equal((await webhook(signature)).status,503);
+ assert.equal(state.settlementEvents.length,0);
+ assert.equal(state.order.status,'pending');
+ state.providerStatus='completed';
+ assert.equal((await webhook(signature)).status,200);
+ assert.equal((await webhook(signature)).status,200);
+ assert.equal(state.order.status,'paid');
+ assert.equal(state.providerCalls.length,1);
+ const event={p_event_id:'evt_mock_paid',p_reference:'provider-test-reference',p_order_id:orderId,p_status:'completed',p_amount:25000,p_currency:'TZS'};
+ assert.deepEqual(state.settlementEvents,[event,event]); // Same DB event key on replay; RPC double is idempotent.
+ result=await library();
+ assert.equal(result.status,200);
+ const {books}=await result.json();
+ assert.equal(books.length,1);
+ assert.equal(books[0].id,bookId);
+ assert.equal(books[0].pdf_path,undefined);
+},{admin:false,enabled:true}));

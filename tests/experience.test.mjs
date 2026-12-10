@@ -127,6 +127,9 @@ test('paid guest claims and opens protected book without login, using the persis
  }}});
 });
 
+const walletId=i=>'dddddddd-dddd-4ddd-8ddd-'+String(i).padStart(12,'0');
+const walletPage=(url,entries,cap=500)=>entries.map((entry,index)=>({id:walletId(index+1),...entry})).filter(row=>row.id>(url.searchParams.get('id')||'').replace(/^gt\./,'')).slice(0,cap);
+
 test('author dashboard lists own titles and paid activity only for their book scope',async()=>fixture(async calls=>{
  const r=await req('market-author-data');assert.equal(r.status,200);
  const data=await r.json();
@@ -137,7 +140,79 @@ test('author dashboard lists own titles and paid activity only for their book sc
  '/rest/v1/akili_profiles':()=>[{user_id:actor,email:'author@example.invalid',display_name:'QA author',role:'author',status:'active'}],
  '/rest/v1/ebook_books':url=>{assert.equal(url.searchParams.get('author_id'),'eq.'+actor);return [{id:bookId,author_id:actor,title:'My test title',status:'published'}];},
  '/rest/v1/ebook_orders':url=>{assert.equal(url.searchParams.get('book_id'),'in.('+bookId+')');return [{id:orderId,book_id:bookId,status:'paid',amount_tzs:500}];},
- '/rest/v1/akili_ledger':url=>{assert.equal(url.searchParams.get('author_id'),'eq.'+actor);return [{account:'author',order_id:orderId,amount_tzs:500}];}
+ '/rest/v1/akili_ledger':url=>{assert.equal(url.searchParams.get('author_id'),'eq.'+actor);return walletPage(url,[{account:'author',order_id:orderId,amount_tzs:500}]);}
+}}));
+
+test('author wallet counts linked and independent adjustments and reversals exactly once',async()=>fixture(async()=>{
+ const result=await req('market-author-data');assert.equal(result.status,200);
+ const {ledger,balance}=await result.json();
+ assert.equal(ledger.length,1);
+ assert.equal(ledger[0].order_id,orderId);
+ assert.equal(ledger[0].amount_tzs,26000);
+ assert.deepEqual(balance,{earned:27500,available:2500,pending:10000,withdrawn:13000});
+},{overrides:{
+ '/rest/v1/akili_profiles':()=>[{user_id:actor,role:'author',status:'active'}],
+ '/rest/v1/akili_ledger':url=>{
+  assert.equal(url.searchParams.get('author_id'),'eq.'+actor);
+  const fields=url.searchParams.get('select').split(',');
+  return walletPage(url,[
+   {order_id:orderId,account:'author',amount_tzs:25000},
+   {order_id:orderId,account:'author_adjustment',amount_tzs:3000},
+   {order_id:orderId,account:'author_reversal',amount_tzs:2000},
+   {order_id:null,account:'author_adjustment',amount_tzs:2000},
+   {order_id:bookId,account:'author_reversal',amount_tzs:500}
+  ]).map(x=>Object.fromEntries(Object.entries({...x,created_at:'2026-12-09T00:00:00Z'}).filter(([key])=>fields.includes(key))));
+ },
+ '/rest/v1/akili_withdrawals':url=>{
+  assert.equal(url.searchParams.get('user_id'),'eq.'+actor);
+  return walletPage(url,[{status:'pending',amount_tzs:10000,fee_tzs:2000},{status:'paid',amount_tzs:15000,fee_tzs:2000},{status:'declined',amount_tzs:10000,fee_tzs:2000}]);
+ }
+}}));
+
+test('wallet scans past both the requested page size and a smaller withdrawal row cap',async()=>fixture(async calls=>{
+ const response=await req('market-author-data');
+ assert.equal(response.status,200);
+ assert.deepEqual((await response.json()).balance,{earned:10050,available:10010,pending:10,withdrawn:26});
+ for(const [table,pageCount,ownerField] of [['akili_ledger',4,'author_id'],['akili_withdrawals',4,'user_id']]){
+   const queries=calls.filter(c=>c.path==='/rest/v1/'+table).map(c=>new URLSearchParams(c.query));
+   assert.equal(queries.length,pageCount);
+   assert.ok(queries.every(q=>q.get(ownerField)==='eq.'+actor&&q.get('order')==='id.asc'));
+   assert.ok(queries.slice(1).every(q=>q.get('id')?.startsWith('gt.')));
+ }
+},{overrides:{
+ '/rest/v1/akili_profiles':()=>[{user_id:actor,role:'author',status:'active'}],
+ '/rest/v1/akili_ledger':url=>walletPage(url,Array.from({length:1005},()=>({account:'author_adjustment',amount_tzs:10}))),
+ '/rest/v1/akili_withdrawals':url=>walletPage(url,[
+   {status:'pending',amount_tzs:10,fee_tzs:2},{status:'paid',amount_tzs:30,fee_tzs:4},
+   {status:'declined',amount_tzs:90,fee_tzs:2}
+ ],1)
+}}));
+
+test('wallet refuses to display a partial balance when a later page repeats',async()=>fixture(async()=>{
+ const response=await req('market-author-data');
+ assert.equal(response.status,502);
+ assert.equal((await response.json()).balance,undefined);
+},{overrides:{
+ '/rest/v1/akili_profiles':()=>[{user_id:actor,role:'author',status:'active'}],
+ '/rest/v1/akili_ledger':()=>[{id:walletId(1),account:'author_adjustment',amount_tzs:10}]
+}}));
+
+test('admin balance snapshot reads all scoped pages without changing money',async()=>fixture(async calls=>{
+ const response=await req('market-admin-author-balance',{userId:other});
+ assert.equal(response.status,200);
+ const {earned,available,reserved,withdrawn}=await response.json();
+ assert.deepEqual({earned,available,reserved,withdrawn},{earned:28000,available:18000,reserved:10000,withdrawn:8000});
+ assert.equal(calls.filter(c=>c.path.startsWith('/rest/v1/')&&c.opts.method==='POST').length,0);
+},{admin:true,overrides:{
+ '/rest/v1/akili_profiles':url=>[{user_id:url.searchParams.get('user_id')==='eq.'+other?other:actor,role:'author',status:'active'}],
+ '/rest/v1/akili_ledger':url=>{
+   assert.equal(url.searchParams.get('author_id'),'eq.'+other);
+   return walletPage(url,[{account:'author',amount_tzs:30000},{account:'author_reversal',amount_tzs:2000}],1);
+ },
+ '/rest/v1/akili_withdrawals':url=>{
+   assert.equal(url.searchParams.get('user_id'),'eq.'+other);
+   return walletPage(url,[{status:'paid',amount_tzs:10000,fee_tzs:2000},{status:'declined',amount_tzs:9000,fee_tzs:2000}],1);
+ }
 }}));
 
 test('author activity includes only their own paid titles, returns no buyer contacts, and paginates',async()=>{
@@ -199,4 +274,31 @@ test('a paid guest can reopen emailed protected reading after checkout closes, a
    }
   }});
  }finally{for(const [k,v] of Object.entries(savedEnv)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+});
+
+test('admin balance write is explicit and sends one RPC with the authenticated actor and stale-write guard',async()=>fixture(async calls=>{
+ const values={userId:other,target_balance_tzs:'27000',expected_balance_tzs:28000,reason:'Ledger reconciliation',operation_id:orderId,actor:other};
+ const response=await req('market-admin-author-balance',values);
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{saved:true,balance:27000,delta:-1000,unchanged:false});
+ const posts=calls.filter(c=>c.opts.method==='POST');
+ assert.equal(posts.length,1);
+ assert.equal(posts[0].path,'/rest/v1/rpc/akili_adjust_author_balance');
+ assert.deepEqual(JSON.parse(posts[0].opts.body),{p_actor:actor,p_author:other,p_target:27000,p_expected:28000,p_reason:'Ledger reconciliation',p_operation:orderId});
+},{admin:true,overrides:{'/rest/v1/rpc/akili_adjust_author_balance':()=>({saved:true,balance:27000,delta:-1000,unchanged:false})}}));
+
+test('admin balance rejects invalid, non-admin and stale submissions without a direct ledger write',async()=>{
+ const action='market-admin-author-balance';
+ const v={userId:other,target_balance_tzs:'9000',expected_balance_tzs:10000,reason:'Ledger reconciliation',operation_id:orderId};
+ await fixture(async calls=>{
+  assert.equal((await req(action,v)).status,403);
+  assert.equal(calls.some(c=>c.path.startsWith('/rest/v1/rpc/')),false);
+ });
+ for(const error of ['stale','reserved'])await fixture(async calls=>{
+  assert.equal((await req(action,{...v,target_balance_tzs:null})).status,400);
+  assert.equal((await req(action,{...v,expected_balance_tzs:false})).status,400);
+  assert.equal((await req(action,v)).status,409);
+  assert.equal(calls.filter(c=>c.opts.method==='POST').length,1);
+  assert.equal(calls.some(c=>c.path==='/rest/v1/akili_ledger'),false);
+ },{admin:true,overrides:{'/rest/v1/rpc/akili_adjust_author_balance':()=>({error})}});
 });

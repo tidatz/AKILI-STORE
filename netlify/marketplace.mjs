@@ -10,6 +10,27 @@ import {smsConfig,smsStatus} from './sms-config.mjs';
 import {affiliateAction,affiliateReady,publicAffiliateVisit} from './affiliates.mjs';
 
 const AUTHOR_WITHDRAWAL_MIN_TZS=10000, AUTHOR_WITHDRAWAL_FEE_TZS=2000;
+// Financial totals cannot rely on one PostgREST response: its configured row cap
+// can be lower than the requested limit. Only an empty page proves completion.
+async function walletRows(table, fields, scope){
+  const result=[];
+  let after='';
+  for(let page=0;page<512;page++){
+    const batch=await rows(table,'select=id,'+fields+'&'+scope+'&order=id.asc&limit=500'+(after?'&id=gt.'+after:''));
+    if(!Array.isArray(batch))break;
+    if(!batch.length)return result;
+    for(const row of batch){
+      const id=typeof row?.id==='string'?row.id.toLowerCase():'';
+      if(!isUuid(id)||id<=after)throw new HttpError(502,'Taarifa za salio hazijakamilika. Jaribu tena.');
+      after=id;
+      result.push(row);
+    }
+  }
+  throw new HttpError(502,'Taarifa za salio hazijakamilika. Jaribu tena.');
+}
+const newestFirst=(a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0);
+const authorLedgerScope=id=>eq('author_id',id)+'&account=in.(author,author_adjustment,author_reversal)';
+
 const uuid=value=>{if(!isUuid(value))throw new HttpError(400,'Kitambulisho si sahihi.');return value;};
 const body=event=>{if((event.body||'').length>40000)throw new HttpError(413,'Taarifa ni nyingi.');try{return JSON.parse(event.body||'{}');}catch{throw new HttpError(400,'Taarifa si sahihi.');}};
 export const publicBook=b=>({id:b.id,slug:b.slug,title:b.title,subtitle:b.subtitle,description:b.description,price_tzs:b.price_tzs,cover_url:assetUrl(b.cover_path),author_name:b.author_name,author_path:b.status==='published'?authorStorefrontPath(b.author_id):'',category:b.category,language:b.language,page_count:b.page_count,has_preview:!!b.preview_path});
@@ -221,11 +242,27 @@ export async function marketplace(event,action){
  }
  if(action==='market-author-data'&&method==='GET'){
    authorizeAuthor(u);
-   const [books,ledgerRows,withdrawals,settings]=await Promise.all([rows('ebook_books','select=*&'+eq('author_id',u.id)+'&order=created_at.desc'),rows('akili_ledger','select=order_id,amount_tzs,created_at&'+eq('author_id',u.id)+'&account=in.(author,author_adjustment,author_reversal)&order=created_at.desc'),rows('akili_withdrawals','select=*&'+eq('user_id',u.id)+'&order=created_at.desc'),one('ebook_site_settings','id=eq.1','withdrawal_min_tzs,withdrawal_fee_tzs')]);
+   const [books,ledgerRows,withdrawals,settings]=await Promise.all([rows('ebook_books','select=*&'+eq('author_id',u.id)+'&order=created_at.desc'),walletRows('akili_ledger','account,order_id,amount_tzs,created_at',authorLedgerScope(u.id)),walletRows('akili_withdrawals','user_id,amount_tzs,fee_tzs,phone,status,reference,note,created_at,processed_at',eq('user_id',u.id)),one('ebook_site_settings','id=eq.1','withdrawal_min_tzs,withdrawal_fee_tzs')]);
    const customerOrders=books.length?await rows('ebook_orders','select=id,book_id,customer_name,customer_email,customer_phone,amount_tzs,currency,status,created_at,paid_at&book_id=in.('+books.map(x=>x.id).join(',')+')&status=in.(paid,pending,failed)&order=created_at.desc&limit=1000'):[];
-   const sales=new Map();for(const entry of ledgerRows.filter(x=>x.order_id)){const prior=sales.get(entry.order_id);if(prior){prior.amount_tzs+=entry.amount_tzs;if(Date.parse(entry.created_at)<Date.parse(prior.created_at))prior.created_at=entry.created_at;}else sales.set(entry.order_id,{...entry});}
-   const ledger=[...sales.values()],earned=ledger.reduce((s,x)=>s+x.amount_tzs,0)+ledgerRows.filter(x=>x.account==='author_adjustment').reduce((s,x)=>s+x.amount_tzs,0)-ledgerRows.filter(x=>x.account==='author_reversal').reduce((s,x)=>s+x.amount_tzs,0),reserved=withdrawals.filter(x=>x.status!=='declined').reduce((s,x)=>s+x.amount_tzs,0);
-   return {books:books.map(x=>({...x,cover_url:assetUrl(x.cover_path)})),ledger,customerOrders,withdrawals,balance:{earned,available:earned-reserved,pending:withdrawals.filter(x=>x.status==='pending').reduce((s,x)=>s+x.amount_tzs,0),withdrawn:withdrawals.filter(x=>x.status==='paid').reduce((s,x)=>s+x.amount_tzs-x.fee_tzs,0)},policy:{...settings,withdrawal_min_tzs:AUTHOR_WITHDRAWAL_MIN_TZS,withdrawal_fee_tzs:AUTHOR_WITHDRAWAL_FEE_TZS}};
+   const signedAmount=entry=>entry.account==='author_reversal'?-entry.amount_tzs:entry.amount_tzs;
+   const sales=new Map();
+   for(const entry of ledgerRows){
+     if(entry.account!=='author'||!entry.order_id)continue;
+     const prior=sales.get(entry.order_id);
+     if(!prior)sales.set(entry.order_id,{order_id:entry.order_id,amount_tzs:entry.amount_tzs,created_at:entry.created_at});
+     else {prior.amount_tzs+=entry.amount_tzs;if(Date.parse(entry.created_at)<Date.parse(prior.created_at))prior.created_at=entry.created_at;}
+   }
+   // Order-linked adjustments and reversals belong to the original order.
+   // Entries without an order still count in wallet totals, never as a sale.
+   for(const entry of ledgerRows){
+     if(!['author_adjustment','author_reversal'].includes(entry.account))continue;
+     const sale=sales.get(entry.order_id);
+     if(sale)sale.amount_tzs+=signedAmount(entry);
+   }
+   const ledger=[...sales.values()].sort(newestFirst);
+   const earned=ledgerRows.filter(x=>['author','author_adjustment','author_reversal'].includes(x.account)).reduce((s,x)=>s+signedAmount(x),0);
+   const reserved=withdrawals.filter(x=>['pending','paid'].includes(x.status)).reduce((s,x)=>s+x.amount_tzs,0);
+   return {books:books.map(x=>({...x,cover_url:assetUrl(x.cover_path)})),ledger,customerOrders,withdrawals:withdrawals.sort(newestFirst),balance:{earned,available:earned-reserved,pending:withdrawals.filter(x=>x.status==='pending').reduce((s,x)=>s+x.amount_tzs,0),withdrawn:withdrawals.filter(x=>x.status==='paid').reduce((s,x)=>s+x.amount_tzs-x.fee_tzs,0)},policy:{...settings,withdrawal_min_tzs:AUTHOR_WITHDRAWAL_MIN_TZS,withdrawal_fee_tzs:AUTHOR_WITHDRAWAL_FEE_TZS}};
  }
  if(action==='market-save-book'&&method==='POST'){
    authorizeAuthor(u);const existing=b.id?await ownBook(u,b.id):null;
@@ -294,35 +331,34 @@ export async function marketplace(event,action){
  }
  if(!action.startsWith('market-admin-'))throw new HttpError(404,'Huduma haijapatikana.');
  if(!u.isAdmin)throw new HttpError(403,'Huna ruhusa ya admin.');
- if(action==='market-admin-author-balance'&&(method==='GET'||method==='POST')){
+ if(action==='market-admin-author-balance'&&method==='POST'&&!Object.hasOwn(b,'target_balance_tzs')){
     const authorId=uuid(b.userId),profile=await one('akili_profiles',eq('user_id',authorId));
     if(!profile||profile.role!=='author')throw new HttpError(404,'Mwandishi hajapatikana.');
     const [ledger,withdrawals]=await Promise.all([
-      rows('akili_ledger','select=account,amount_tzs&'+eq('author_id',authorId)+'&account=in.(author,author_adjustment,author_reversal)'),
-      rows('akili_withdrawals','select=amount_tzs,fee_tzs,status&'+eq('user_id',authorId))
+      walletRows('akili_ledger','account,amount_tzs',authorLedgerScope(authorId)),
+      walletRows('akili_withdrawals','amount_tzs,fee_tzs,status',eq('user_id',authorId))
     ]);
     const earned=ledger.reduce((s,x)=>s+(x.account==='author_reversal'?-x.amount_tzs:x.amount_tzs),0);
     const reserved=withdrawals.filter(x=>['pending','paid'].includes(x.status)).reduce((s,x)=>s+x.amount_tzs,0);
     return {author:{user_id:authorId,display_name:profile.display_name,email:profile.email},earned,available:earned-reserved,reserved,withdrawn:withdrawals.filter(x=>x.status==='paid').reduce((s,x)=>s+x.amount_tzs-x.fee_tzs,0)};
   }
   if(action==='market-admin-author-balance'&&method==='POST'){
-    const authorId=uuid(b.userId),target=Number(b.target_balance_tzs),reason=clean(b.reason,1000);
-    if(!Number.isSafeInteger(target)||target<0||target>2000000000||reason.length<8)throw new HttpError(400,'Weka salio sahihi na sababu yenye angalau herufi 8.');
-    const profile=await one('akili_profiles',eq('user_id',authorId));
-    if(!profile||profile.role!=='author')throw new HttpError(404,'Mwandishi hajapatikana.');
-    const [ledger,withdrawals]=await Promise.all([
-      rows('akili_ledger','select=account,amount_tzs&'+eq('author_id',authorId)+'&account=in.(author,author_adjustment,author_reversal)'),
-      rows('akili_withdrawals','select=amount_tzs,status&'+eq('user_id',authorId))
-    ]);
-    const current=ledger.reduce((s,x)=>s+(x.account==='author_reversal'?-x.amount_tzs:x.amount_tzs),0);
-    const reserved=withdrawals.filter(x=>['pending','paid'].includes(x.status)).reduce((s,x)=>s+x.amount_tzs,0);
-    if(target<reserved)throw new HttpError(409,'Salio jipya haliwezi kuwa chini ya fedha zilizokwishaombwa au kulipwa.');
-    const delta=target-current;
-    if(!delta)return {saved:true,unchanged:true,balance:current};
-    await insert('akili_ledger',{order_id:null,author_id:authorId,account:delta>0?'author_adjustment':'author_reversal',amount_tzs:Math.abs(delta)});
-    await audit(u,'author.balance_adjusted',authorId,{previous_balance_tzs:current,new_balance_tzs:target,delta_tzs:delta,reason});
-    await notify(authorId,'Salio lako limefanyiwa marekebisho',`Admin amebadilisha salio lako kwa TSh ${Math.abs(delta).toLocaleString('en-US')}. Sababu: ${reason}`,'/sales-analytics');
-    return {saved:true,balance:target,delta};
+    const authorId=uuid(b.userId),operation=uuid(b.operation_id),reason=clean(b.reason,1001);
+    const integer=value=>typeof value==='number'||typeof value==='string'&&/^-?\d+$/.test(value)?Number(value):NaN;
+    const target=integer(b.target_balance_tzs),expected=integer(b.expected_balance_tzs);
+    if(!Number.isSafeInteger(expected)||!Number.isSafeInteger(target)||target<0||target>2000000000||reason.length<8||reason.length>1000)
+      throw new HttpError(400,'Weka salio sahihi na sababu yenye herufi 8 hadi 1,000.');
+    const result=await supa('/rest/v1/rpc/akili_adjust_author_balance',{method:'POST',
+      body:{p_actor:u.id,p_author:authorId,p_expected:expected,p_target:target,p_reason:reason,p_operation:operation}});
+    switch(result?.error){
+      case 'invalid':throw new HttpError(400,'Marekebisho ya salio si sahihi.');
+      case 'forbidden':throw new HttpError(403,'Huna ruhusa ya admin.');
+      case 'author':throw new HttpError(404,'Mwandishi anayefanya kazi hajapatikana.');
+      case 'stale':throw new HttpError(409,'Salio limebadilika. Funga fomu na ufungue Dhibiti salio tena.');
+      case 'reserved':throw new HttpError(409,'Salio jipya haliwezi kuwa chini ya fedha zilizokwishaombwa au kulipwa.');
+    }
+    if(result?.saved!==true)throw new HttpError(502,'Marekebisho ya salio hayajathibitishwa.');
+    return result;
   }
  if(action==='market-admin-data'&&method==='GET'){
    const [books,profiles,orders,withdrawals,tickets,reviews,audits,settings,ledger,invitations,admins,author_links]=await Promise.all([

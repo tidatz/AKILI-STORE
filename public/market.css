@@ -243,3 +243,7 @@
  .author-book-row>.cover-empty br{display:none}
  .author-book-row>.cover-empty svg{width:21px;height:21px}
 }
+
+/* A shared book is a single-title landing page, not another catalog entry point. */
+.book-focus{padding-block:clamp(1rem,4vw,2.5rem)}
+.book-focus-brand{font-size:.78rem;font-weight:800;letter-spacing:.12em;margin:0 0 1rem}
