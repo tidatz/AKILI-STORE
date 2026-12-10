@@ -1,6 +1,6 @@
 # AKILI STORE — Master Completion Register
 
-Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review baseline: Draft PR #18 head `2afac90d`; production storefront reference: `98bad5c`. `TESTED` means the scoped change or check passed in an isolated fixture or on the exact public surface explicitly named. It does not mean the whole requirement is closed. `NOT STARTED` means there is no evidence recorded in this register, not proof the feature is missing. A passing CI run is not a 117-item sign-off.
+Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review baseline: Draft PR #18 head `ea26ad5`; production storefront reference: `98bad5c`. `TESTED` means the scoped change or check passed in an isolated fixture or on the exact public surface explicitly named. It does not mean the whole requirement is closed. `NOT STARTED` means there is no evidence recorded in this register, not proof the feature is missing. A passing CI run is not a 117-item sign-off.
 
 ## Reader Storefront
 
@@ -10,7 +10,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 2 | Author ID katika viungo | P0 | TESTED | Links use stable author UUID • storefront suite |
 | 3 | Viungo vya zamani vya waandishi | P1 | INVESTIGATING | Unambiguous old links redirect; ambiguous Dr Swabur legacy slug fails closed. Canonical ID route works. |
 | 4 | Vitabu vya mwandishi husika pekee | P0 | TESTED | Published books bound to exact author • storefront suite |
-| 5 | Preview za vitabu | P1 | NOT STARTED | Pending discovery and verification |
+| 5 | Preview za vitabu | P1 | TESTED | Book-workflow fixture covers PDF sample access; hosted reading and on-device behavior remain open. |
 | 6 | Search, categories, filters na sorting | P1 | NOT STARTED | Pending discovery and verification |
 | 7 | Carousel ya vitabu | P2 | NOT STARTED | Pending discovery and verification |
 | 8 | Picha za WhatsApp | P1 | NOT STARTED | Pending discovery and verification |
@@ -20,11 +20,11 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 
 | ID | Original requirement | Priority | State | Cause / implementation / test or blocker |
 |---:|---|:---:|---|---|
-| 10 | Invitation links | P0 | NOT STARTED | Pending discovery and verification |
-| 11 | Registration, login na email verification | P0 | NOT STARTED | Pending discovery and verification |
-| 12 | Author profile na KYC | P0 | NOT STARTED | Pending discovery and verification |
-| 13 | Dashboard sahihi baada ya login | P0 | NOT STARTED | Pending discovery and verification |
-| 14 | Author permissions frontend/backend | P0 | NOT STARTED | Pending discovery and verification |
+| 10 | Invitation links | P0 | TESTED | Existing shared links and email invite paths covered by isolated API tests. Email invite checks account, expiry, reuse and confirmed redemption; hosted email delivery remains open. |
+| 11 | Registration, login na email verification | P0 | INVESTIGATING | Isolated tests enforce confirmed accounts and preserve invite target across Auth callback; real signup/login/verification/reset round trip still open. |
+| 12 | Author profile na KYC | P0 | INVESTIGATING | Profile edit exists. Identity verification policy, workflow and acceptance evidence still open. Invitation does not establish KYC. |
+| 13 | Dashboard sahihi baada ya login | P0 | TESTED | Isolated API fixture transitions invited reader to author workspace using refreshed role; hosted login/browser routing still open. |
+| 14 | Author permissions frontend/backend | P0 | INVESTIGATING | Marketplace regression covers permission before and after invite plus ownership boundaries; hosted front-to-back acceptance pending. |
 | 15 | Admin kusimamisha/kurejesha akaunti | P1 | NOT STARTED | Pending discovery and verification |
 
 ## Book Management
@@ -39,7 +39,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 21 | Badilisha bei na maelezo | P1 | NOT STARTED | Pending discovery and verification |
 | 22 | Upload errors | P0 | TESTED | Malformed replacement leaves active file untouched in regression suite |
 | 23 | Automatic PDF preview | P1 | NOT STARTED | Pending discovery and verification |
-| 24 | Direct publishing kwa waandishi walioidhinishwa | P0 | NOT STARTED | Pending discovery and verification |
+| 24 | Direct publishing kwa waandishi walioidhinishwa | P0 | TESTED | Book-workflow fixture exercises owner publication and state checks; hosted publish and KYC policy still open. |
 | 25 | Book version management | P1 | NOT STARTED | Pending discovery and verification |
 | 26 | Product bundles | P2 | NOT STARTED | Pending discovery and verification |
 
@@ -174,7 +174,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 111 | Review PR #17 | P0 | TESTED | PR #17 one-line normalization reviewed; tested stable ID and legacy cases instead |
 | 112 | Review full-system audit branch | P0 | INVESTIGATING | 4 commits ahead of main; integrated current regression slice, remaining branch-wide approval pending |
 | 113 | E2E checkout | P0 | INVESTIGATING | One isolated API test connects checkout, invalid signature, pending verification, replay, and buyer library. Real Snippe-to-library remains unverified. |
-| 114 | E2E author workflow | P0 | NOT STARTED | Pending discovery and verification |
+| 114 | E2E author workflow | P0 | INVESTIGATING | Synthetic invite-to-author workspace passed; actual Auth, profile review and hosted author journeys are still open. |
 | 115 | Preview verification | P0 | BLOCKED | Exact Draft PR #18 passed CI; no verified isolated hosted preview aligned to the intended release. |
 | 116 | Production verification | P0 | BLOCKED | Public site serves existing release; signed-off migration and separately approved, validated production rollout still required. |
 | 117 | Monitoring/error tracking | P1 | NOT STARTED | Pending discovery and verification |

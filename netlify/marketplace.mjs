@@ -212,15 +212,21 @@ export async function marketplace(event,action){
    if(recent.length>=5)throw new HttpError(429,'Maombi yako yamepokelewa. Subiri majibu kabla ya kutuma mengine.');
    await insert('akili_support_tickets',{user_id:u.id,subject,message});return {saved:true};
  }
- if(action==='market-accept-invite'&&method==='POST'){
-   if(!/^[a-f0-9]{64}$/.test(b.token||''))throw new HttpError(400,'Mwaliko si sahihi.');
-   await supa('/rest/v1/rpc/akili_accept_invitation',{method:'POST',body:{p_user_id:u.id,p_token_hash:sha(b.token)}});await audit(u,'author.accepted');try{await authorVerifiedSms(u.id);}catch(error){console.error('Author verification SMS unavailable',error?.name||'provider_error');}return {accepted:true};
- }
- if(action==='market-accept-email-invite'&&method==='POST'){
-   const invite=await one('akili_author_invitations',eq('id',uuid(b.id)));
-   if(!invite||invite.email.toLowerCase()!==u.email.toLowerCase()||invite.accepted_at||Date.parse(invite.expires_at)<=Date.now())throw new HttpError(403,'Mwaliko huu haujaidhinishwa kwa email yako au umeisha.');
-   await supa('/rest/v1/rpc/akili_accept_invitation',{method:'POST',body:{p_user_id:u.id,p_token_hash:invite.token_hash}});
-   await audit(u,'author.accepted',invite.id);try{await authorVerifiedSms(u.id);}catch(error){console.error('Author verification SMS unavailable',error?.name||'provider_error');}return {accepted:true};
+ if(method==='POST'&&['market-accept-invite','market-accept-email-invite'].includes(action)){
+   const byToken=action==='market-accept-invite';
+   if(byToken&&(typeof b.token!=='string'||!/^[a-f0-9]{64}$/.test(b.token)))throw new HttpError(400,'Mwaliko si sahihi.');
+   const filter=byToken?eq('token_hash',sha(b.token)):eq('id',uuid(b.id));
+   const invite=await one('akili_author_invitations',filter,'id,email,token_hash,expires_at,accepted_at');
+   const expires=Date.parse(invite?.expires_at);
+   if(!invite||typeof invite.email!=='string'||invite.email.toLowerCase()!==u.email.toLowerCase()||invite.accepted_at||
+      !Number.isFinite(expires)||expires<=Date.now()||!invite.token_hash)
+     throw new HttpError(403,'Mwaliko huu haupatikani kwa akaunti hii. Ingia kwa email iliyoalikwa, au omba mwaliko mpya.');
+   // The RPC still makes the final decision under lock; the lookup only provides actionable feedback.
+   const accepted=await supa('/rest/v1/rpc/akili_accept_invitation',{method:'POST',body:{p_user_id:u.id,p_token_hash:invite.token_hash}});
+   if(accepted!==true)throw new HttpError(502,'Haijawezekana kuthibitisha mwaliko. Fungua akaunti yako tena kabla ya kujaribu.');
+   await audit(u,'author.accepted',invite.id);
+   try{await authorVerifiedSms(u.id);}catch(error){console.error('Author verification SMS unavailable',error?.name||'provider_error');}
+   return {accepted:true};
  }
  if(action==='market-author-activity'&&method==='POST'){
    authorizeAuthor(u);

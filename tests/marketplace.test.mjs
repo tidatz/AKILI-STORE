@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import app from '../api/index.js';
 import {PDFDocument} from 'pdf-lib';
+import {sha} from '../netlify/lib.mjs';
 const uid='11111111-1111-4111-8111-111111111111';
 const other='22222222-2222-4222-8222-222222222222';
 const bookId='33333333-3333-4333-8333-333333333333';
@@ -9,14 +10,15 @@ const readerSource=await PDFDocument.create();readerSource.addPage();const reade
 const originalFetch=global.fetch;
 const request=(action,body,token='reader-token')=>app.fetch(new Request('https://store.test/api?action='+action,{method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}));
 async function mock(role,callback,overrides={}){
- const old={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY:process.env.SUPABASE_PUBLISHABLE_KEY,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY};
- Object.assign(process.env,{SUPABASE_URL:'https://database.test',SUPABASE_PUBLISHABLE_KEY:'public-test',SUPABASE_SERVICE_ROLE_KEY:'server-test'});
+ const old={SUPABASE_URL:process.env.SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY:process.env.SUPABASE_PUBLISHABLE_KEY,SUPABASE_SERVICE_ROLE_KEY:process.env.SUPABASE_SERVICE_ROLE_KEY,EHUB_AUTHOR_VERIFICATION_SMS_ENABLED:process.env.EHUB_AUTHOR_VERIFICATION_SMS_ENABLED};
+ Object.assign(process.env,{SUPABASE_URL:'https://database.test',SUPABASE_PUBLISHABLE_KEY:'public-test',SUPABASE_SERVICE_ROLE_KEY:'server-test',EHUB_AUTHOR_VERIFICATION_SMS_ENABLED:'false'});
  const calls=[];
  global.fetch=async(url,opts={})=>{url=new URL(url);calls.push({path:url.pathname,query:url.search,opts});let result;
   if(overrides[url.pathname])result=await overrides[url.pathname](url,opts);
   else if(url.pathname==='/auth/v1/user')result={id:uid,email:'qa@example.invalid',email_confirmed_at:new Date().toISOString(),user_metadata:{role:'admin'}};
   else if(url.pathname==='/rest/v1/akili_profiles')result=[{user_id:uid,display_name:'QA',email:'qa@example.invalid',role,status:'active'}];
   else if(url.pathname==='/rest/v1/ebook_admins')result=[];
+  else if(url.pathname==='/rest/v1/rpc/akili_accept_invitation')result=true;
   else if(url.pathname==='/rest/v1/ebook_books')result=[{id:bookId,author_id:other,title:'Existing book',slug:'existing-book',price_tzs:25000,status:'draft',pdf_path:'private/full.pdf',preview_path:'sample.pdf',cover_path:'cover.png'}];
   else if(url.pathname==='/rest/v1/ebook_site_settings')result=[{site_name:'AKILI STORE'}];
   else if(url.pathname.startsWith('/storage/v1/object/sign/')&&opts.method==='POST')result={signedURL:url.pathname.replace('/storage/v1','')+'?token=mock'};
@@ -45,6 +47,44 @@ test('a verified reader cannot claim another email invitation or an expired invi
  for(const invite of [{email:'someone-else@example.invalid',expires_at:'2099-01-01'},{email:'qa@example.invalid',expires_at:'2000-01-01'}])await mock('reader',async calls=>{
   assert.equal((await request('market-accept-email-invite',{id:other})).status,403);assert.equal(calls.some(c=>c.path.includes('/rpc/')),false);
  },{'/rest/v1/akili_author_invitations':()=>[{id:other,token_hash:'test-hash',accepted_at:null,...invite}]});
+});
+const emailedToken='e'.repeat(64);
+const inviteRecord={id:other,email:'QA@example.invalid',token_hash:sha(emailedToken),expires_at:'2099-01-01T00:00:00Z',accepted_at:null};
+test('email invite link preserves the verified account and unlocks its author workspace only after confirmation',async()=>{
+ let role='reader',invite={...inviteRecord};
+ await mock('reader',async calls=>{
+  assert.equal((await request('market-author-data')).status,403);
+  const response=await request('market-accept-invite',{token:emailedToken,userId:other});
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{accepted:true});
+  assert.deepEqual((await (await request('market-me')).json()).user.role,'author');
+  assert.equal((await request('market-author-data')).status,200);
+  assert.equal((await request('market-accept-invite',{token:emailedToken})).status,403);
+  assert.equal(calls.filter(c=>c.path.endsWith('/rpc/akili_accept_invitation')).length,1);
+  const lookup=calls.find(c=>c.path.endsWith('/akili_author_invitations'));
+  assert.ok(lookup.query.includes('token_hash=eq.'+sha(emailedToken)));
+  assert.ok(calls.every(c=>!c.query.includes(emailedToken)&&!String(c.opts.body).includes(emailedToken)));
+ },{'/rest/v1/akili_author_invitations':()=>[invite],
+    '/rest/v1/akili_profiles':()=>[{user_id:uid,email:'qa@example.invalid',role,status:'active'}],
+    '/rest/v1/rpc/akili_accept_invitation':(_url,{body})=>{
+     assert.deepEqual(JSON.parse(body),{p_user_id:uid,p_token_hash:sha(emailedToken)});
+     role='author';invite={...invite,accepted_at:'2026-01-02'};return true;
+    }});
+});
+test('email invite link handles an expired link, invalid expiry and a different signed-in email without calling redemption',async()=>{
+ for(const patch of [{expires_at:'2000-01-01'},{expires_at:'invalid'},{email:'other@example.invalid'}])
+  await mock('reader',async calls=>{
+   const response=await request('market-accept-invite',{token:emailedToken});
+   assert.equal(response.status,403);
+   assert.match(JSON.stringify(await response.json()),/Ingia kwa email iliyoalikwa/);
+   assert.ok(!calls.some(c=>c.path.includes('/rpc/')));
+  },{'/rest/v1/akili_author_invitations':()=>[{...inviteRecord,...patch}]});
+});
+test('email invitation confirmation does not report success or audit a missing RPC confirmation',async()=>{
+ await mock('reader',async calls=>{
+  assert.equal((await request('market-accept-email-invite',{id:other})).status,502);
+  assert.ok(!calls.some(c=>c.path.endsWith('/akili_audit_logs')));
+ },{'/rest/v1/akili_author_invitations':()=>[inviteRecord],'/rest/v1/rpc/akili_accept_invitation':()=>null});
 });
 test('a paid reader gets their own purchase confirmation without private PDF paths',async()=>mock('reader',async calls=>{
  const r=await request('market-purchase',{orderId:other});assert.equal(r.status,200);const data=await r.json();
