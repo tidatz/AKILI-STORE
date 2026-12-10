@@ -2,6 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /author
+Allow: /authors/
 Disallow: /reader
 Disallow: /checkout
 Disallow: /purchase

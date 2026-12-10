@@ -32,8 +32,12 @@
       "destination": "/app-shell.html"
     },
     {
+      "source": "/authors/id/:id",
+      "destination": "/api?action=author-page&authorId=:id"
+    },
+    {
       "source": "/authors/:slug",
-      "destination": "/app-shell.html"
+      "destination": "/api?action=author-page&slug=:slug"
     },
     {
       "source": "/login",

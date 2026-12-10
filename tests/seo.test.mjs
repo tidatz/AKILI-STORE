@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import app from '../api/index.js';
 const request=action=>app.fetch(new Request('https://store.test/api?action='+action));
-async function fixture(run,{books=[{slug:'kitabu-cha-maarifa',title:'Maarifa',author_name:'QA',price_tzs:500,language:'Kiswahili',page_count:9,cover_path:'cover.webp',description:'Maelezo ya kitabu.',updated_at:'2026-11-14T10:30:00Z'}]}={}){
+async function fixture(run,{books=[{slug:'kitabu-cha-maarifa',title:'Maarifa',author_name:'QA',price_tzs:500,language:'Kiswahili',page_count:9,cover_path:'cover.webp',description:'Maelezo ya kitabu.',updated_at:'2026-11-14T10:30:00Z'}],profiles=[],admins=[]}={}){
  const original=global.fetch,env={SITE_URL:'https://store.test',SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'server-test'},prev=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]])),calls=[];Object.assign(process.env,env);
- global.fetch=async(input,opts={})=>{const url=new URL(input);calls.push({url,opts});return Response.json(books);};
+ global.fetch=async(input,opts={})=>{const url=new URL(input);calls.push({url,opts});return Response.json(url.pathname.endsWith('/akili_profiles')?profiles:url.pathname.endsWith('/ebook_admins')?admins:books.map(book=>({status:'published',...book})));};
  try{await run(calls);}finally{global.fetch=original;for(const[k,v]of Object.entries(prev)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
 }
 test('sitemap includes only published named book URLs and omits accounts, receipts and protected files',async()=>fixture(async calls=>{
@@ -18,6 +18,27 @@ test('sitemap refuses malformed slugs and never fabricates last-modification dat
  const xml=await (await request('sitemap')).text();assert.equal(xml.includes('../'),false);assert.equal(xml.includes('<script'),false);assert.equal(xml.includes('<lastmod>'),false);
  assert.ok(xml.includes('/book/real-book'));
 },{books:[{slug:'../private?token=secret',updated_at:'bad'},{slug:'<script>',updated_at:'bad'},{slug:'real-book',updated_at:null}]}));
+test('sitemap lists only deduplicated canonical storefronts of eligible authors with published books',async()=>{
+ const ids=Array.from({length:7},(_,i)=>'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
+ const books=ids.slice(0,6).map((author_id,i)=>({slug:'book-'+i,author_id,status:i===5?'draft':'published'}));
+ books.push({slug:'second-book',author_id:ids[0],status:'published'});
+ const profiles=ids.map((user_id,i)=>({user_id,role:i===1?'admin':i===2?'reader':'author',status:i===3?'suspended':'active',deleted_at:i===4?'2026-10-01':null,email:'private@example.invalid'}));
+ await fixture(async calls=>{
+  const r=await request('sitemap');assert.equal(r.status,200);
+  const xml=await r.text();
+  for(const id of ids.slice(0,2))assert.equal(xml.split('/authors/id/'+id).length,2);
+  for(const id of ids.slice(2))assert.ok(!xml.includes(id));
+  assert.ok(!xml.includes('private@example.invalid')); assert.ok(!xml.includes('/book/book-5'));
+  for(const call of calls.filter(x=>x.url.pathname.endsWith('/akili_profiles')||x.url.pathname.endsWith('/ebook_admins')))assert.ok(call.url.searchParams.get('user_id').startsWith('in.('));
+ },{books,profiles,admins:[{user_id:ids[1]}]});
+});
+test('Google prefix matching allows public authors but keeps private author routes blocked',async()=>{
+ const robots=await readFile(new URL('../public/robots.txt',import.meta.url),'utf8');
+ const controls=robots.split(/\r?\n/).filter(line=>/^(Allow|Disallow):/.test(line)).map(line=>line.split(/:\s*/,2));
+ const matches=path=>controls.filter(([,prefix])=>path.startsWith(prefix)).sort(([a,x],[b,y])=>y.length-x.length || Number(b==='Allow')-Number(a==='Allow'))[0][0];
+ for(const path of ['/authors/id/example','/authors/legacy','/book/example'])assert.equal(matches(path),'Allow');
+ for(const path of ['/author','/author/activity','/author-dashboard','/admin','/reader.html'])assert.equal(matches(path),'Disallow');
+});
 test('public storefront metadata is rendered on the server and has one canonical URL per page',async()=>fixture(async()=>{
  for(const [page,path,title]of [['home','/','AKILI STORE — Maarifa yanaanza hapa'],['books','/books','Vitabu vya Kidijitali | AKILI STORE'],['categories','/categories','Vitabu kwa Makundi | AKILI STORE']]){
   const r=await request('store-page&page='+page);assert.equal(r.status,200);const html=await r.text();

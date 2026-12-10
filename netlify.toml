@@ -48,6 +48,16 @@
   to = "/.netlify/functions/api?action=book-page&slug=:splat"
   status = 200
 
+[[redirects]]
+  from = "/authors/id/:id"
+  to = "/.netlify/functions/api?action=author-page&authorId=:id"
+  status = 200
+
+[[redirects]]
+  from = "/authors/:slug"
+  to = "/.netlify/functions/api?action=author-page&slug=:slug"
+  status = 200
+
 [[headers]]
   for = "/*"
   [headers.values]

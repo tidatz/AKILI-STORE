@@ -3,7 +3,7 @@ import {experienceReady} from '../experience.mjs';
 import {HttpError,sha,randomToken,isUuid,clean,supa,rows,insert,patch,remove,eq,one,assetUrl,signFile,adminUser,snippe,verifyWebhook,applyPayment,generateAccess,emailAccess} from '../lib.mjs';
 import {createProtectedReaderFile} from '../reader-protection.mjs';
 import {bookPage} from '../book-page.mjs';
-import {storefrontPage,sitemap} from '../seo.mjs';
+import {authorPage,storefrontPage,sitemap} from '../seo.mjs';
 import {marketplace,currentUser,validatePublication,publicBook,entitled} from '../marketplace.mjs';
 import {receiveSms} from '../communications.mjs';
 import {emailAuthorSale} from '../author-notifications.mjs';
@@ -35,6 +35,9 @@ async function handle(event){
   }
   if(action==='store-page'&&method==='GET')return storefrontPage(event.queryStringParameters?.page||'home');
   if(action==='sitemap'&&method==='GET')return sitemap();
+  if(action==='author-page'&&['GET','HEAD'].includes(method)){
+    return authorPage({authorId:event.queryStringParameters?.authorId,slug:event.queryStringParameters?.slug});
+  }
   if(action==='book-page'&&method==='GET')return bookPage(event.queryStringParameters?.slug||'');
   const marketResult=await marketplace(event,action);
   if(marketResult!==undefined)return ok(marketResult);
