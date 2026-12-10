@@ -122,3 +122,38 @@ test('Vercel routes serve ID and old paths server side while leaving private aut
  assert.equal(json.rewrites.find(x=>x.source==='/authors/:slug').destination,'/api?action=author-page&slug=:slug');
  assert.equal(json.rewrites.find(x=>x.source==='/author/:path*').destination,'/app-shell.html');
 });
+
+test('a direct shared book leads to its own author and checkout, including for an accented legacy slug',()=>fixture(async calls=>{
+ const vercel=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
+ function readPublic(path){
+   // Resolve the selected public rewrites using the checked-in config,
+   // then call the real adapter. No browser or hosted Vercel is claimed.
+   const patterns=[['/book/:slug',/^\/book\/([^/]+)$/,'slug'],
+     ['/authors/id/:id',/^\/authors\/id\/([^/]+)$/,'id'],['/authors/:slug',/^\/authors\/([^/]+)$/,'slug']];
+   for(const [source,parse,key] of patterns){
+     const match=parse.exec(path);if(!match)continue;
+     const route=vercel.rewrites.find(x=>x.source===source);
+     assert.ok(route,source);
+     const target=route.destination.replace(':'+key,encodeURIComponent(decodeURIComponent(match[1])));
+     return app.fetch(new Request(new URL(target,'https://store.test')));
+   }
+   throw Error('Unexpected fixture path '+path);
+ }
+ const path='/book/kitabu-cha-cafe';
+ const response=await readPublic(path);assert.equal(response.status,200);
+ const html=await response.text();
+ assert.ok(html.includes('<link rel="canonical" href="https://store.test'+path+'">'));
+ assert.ok(html.includes('<meta property="og:url" content="https://store.test'+path+'">'));
+ assert.match(html,/<meta property="og:image" content="https:\/\/db\.test\/storage\/v1\/object\/public\/ebook-assets\/cafe\.webp">/);
+ const href=html.match(/<a href="(\/authors\/id\/[^"]+)">Caféine<\/a>/)?.[1];
+ assert.equal(href,canonical(d));
+ assert.match(html,/<a class="btn primary" href="\/checkout\/kitabu-cha-cafe">Nunua kitabu<\/a>/);
+ assert.ok(vercel.rewrites.some(r=>r.source.startsWith('/checkout/')&&r.destination==='/app-shell.html'));
+ for(const old of ['/authors/'+encodeURIComponent('caféine'),'/authors/ae-ine']){
+   const redirect=await readPublic(old);assert.equal(redirect.status,302);assert.equal(redirect.headers.get('Location'),href);
+ }
+ const page=await readPublic(href);assert.equal(page.status,200);
+ const title=await page.text();assert.match(title,/<h1>Caféine<\/h1>/);
+ assert.deepEqual([...new Set([...title.matchAll(/href="(\/book\/[^"]+)"/g)].map(x=>x[1]))],[path]);
+ assert.ok(calls.every(item=>['ebook_books','akili_profiles','ebook_admins'].includes(item.table)));
+},{books:books.map(b=>b.author_id===d?{...b,cover_path:'cafe.webp'}:b)}));

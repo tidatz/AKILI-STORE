@@ -27,8 +27,11 @@ async function legacyCandidates(table,fields,order,filter=''){
 }
 
 async function legacyAuthorId(slug){
- if(typeof slug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(slug)||slug.length>200)throw missing();
- slug=slug.toLowerCase();
+ if(typeof slug!=='string'||slug.length>200)throw missing();
+ // Incoming links can carry the original accented spelling. Normalize only
+ // Latin diacritics, then verify the same strict slug grammar as before.
+ slug=slug.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))throw missing();
  const [profiles,books]=await Promise.all([
    legacyCandidates('akili_profiles','user_id,display_name','user_id.asc','&role=eq.author'),
    legacyCandidates('ebook_books','author_id,author_name','id.asc','&status=eq.published&author_id=not.is.null')

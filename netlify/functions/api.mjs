@@ -1,3 +1,4 @@
+import {paymentReconciliationPage} from '../payment-reconciliation.mjs';
 import crypto from 'node:crypto';
 import {experienceReady} from '../experience.mjs';
 import {HttpError,sha,randomToken,isUuid,clean,supa,rows,insert,patch,remove,eq,one,assetUrl,signFile,adminUser,snippe,verifyWebhook,applyPayment,generateAccess,emailAccess} from '../lib.mjs';
@@ -105,7 +106,7 @@ async function handle(event){
     // Snippe idempotency keys are retained for 24 hours. Never start another
     // charge on an old unresolved order once the provider may forget its key.
     const retryAge=Date.now()-Date.parse(order.created_at);
-    if(retryAge>=23*60*60*1000)
+    if(!Number.isFinite(retryAge)||retryAge<0||retryAge>=23*60*60*1000)
       throw new HttpError(409,'Ombi la awali linahitaji kuthibitishwa. Wasiliana na msaada kabla ya kulipa tena.');
     const words=order.customer_name.split(/\s+/);
     let configuredUrl;
@@ -234,6 +235,8 @@ async function handle(event){
   }
   if(action.startsWith('admin-')){
     await adminUser(event);
+    if(action==='admin-payment-reconciliation'&&method==='GET')
+      return ok(await paymentReconciliationPage(event.queryStringParameters?.after));
     if(action==='admin-snippe-health'&&method==='GET'){
       if(!process.env.SNIPPE_API_KEY || !process.env.SNIPPE_WEBHOOK_SECRET || !process.env.SITE_URL)
         throw new HttpError(503,'SNIPPE_API_KEY, SNIPPE_WEBHOOK_SECRET na SITE_URL zinahitajika.');

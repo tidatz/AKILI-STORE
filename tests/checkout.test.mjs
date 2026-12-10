@@ -110,3 +110,11 @@ test('do not submit a second provider request for an old unresolved checkout',as
  assert.equal(next.status,409);assert.equal(state.providerCalls.length,1);
  assert.equal(state.order.status,'pending');assert.equal(state.payment,null);
 }));
+
+test('the server refuses an uncertain retry if its persisted checkout age cannot be trusted',async()=>fixture(async(state,checkout)=>{
+ state.timeoutOnce=true;assert.equal((await checkout()).status,503);
+ for(const invalid of [null,'invalid',new Date(Date.now()+3600000).toISOString()]){
+   state.order.created_at=invalid;assert.equal((await checkout()).status,409);
+ }
+ assert.equal(state.providerCalls.length,1);
+}));

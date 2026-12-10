@@ -83,10 +83,32 @@ export async function authorPage(lookup){
  const markup=`<main id="main" class="container section"><section class="panel author-storefront"><p class="eyebrow">MWANDISHI</p><h1>${h(author.display_name)}</h1>${author.bio?`<p class="muted">${h(author.bio)}</p>`:''}<h2>Vitabu vya ${h(author.display_name)}</h2><div class="books-grid">${books.map(serverBookCard).join('')||'<p>Bado hakuna vitabu vilivyochapishwa.</p>'}</div></section></main>`;
  return {statusCode:200,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'},body:decorate(withServerContent(html,markup),{title,description,url,schema})};
 }
+// Discover only author pages that match the public storefront rules. The
+// published book is the discovery signal; private profile fields never enter XML.
+async function sitemapAuthorPaths(authorIds){
+ const paths=[];
+ for(let offset=0;offset<authorIds.length;offset+=100){
+  const ids=authorIds.slice(offset,offset+100),candidates=new Set(ids);
+  const filter='&user_id=in.('+ids.join(',')+')';
+  const profiles=(await rows('akili_profiles','select=user_id,role,status,deleted_at'+filter))
+    .filter(p=>candidates.has(p.user_id)&&p.status==='active'&&!p.deleted_at);
+  const other=profiles.filter(p=>p.role!=='author').map(p=>p.user_id);
+  const admins=other.length?new Set((await rows('ebook_admins','select=user_id&user_id=in.('+other.join(',')+')')).map(p=>p.user_id)):new Set();
+  for(const p of profiles)if(p.role==='author'||admins.has(p.user_id))paths.push(authorStorefrontPath(p.user_id));
+ }
+ return [...new Set(paths)].sort();
+}
 export async function sitemap(){
- const origin=siteOrigin(),books=await rows('ebook_books','select=slug,updated_at&status=eq.published&order=created_at.asc&limit=1000');
+ const origin=siteOrigin(),books=await rows('ebook_books','select=slug,updated_at,author_id,status&status=eq.published&order=created_at.asc,id.asc&limit=1000');
  const urls=['/','/books','/categories','/help','/platform-policies'].map(path=>({url:origin+path}));
- for(const b of books)if(validSlug(b.slug))urls.push({url:origin+'/book/'+encodeURIComponent(b.slug),updated:!Number.isNaN(Date.parse(b.updated_at))?new Date(b.updated_at).toISOString():null});
+ const authors=new Set();
+ for(const b of books){
+  if(b.status!=='published'||!validSlug(b.slug))continue;
+  urls.push({url:origin+'/book/'+encodeURIComponent(b.slug),updated:!Number.isNaN(Date.parse(b.updated_at))?new Date(b.updated_at).toISOString():null});
+  const authorPath=authorStorefrontPath(b.author_id);
+  if(authorPath)authors.add(authorPath.split('/').at(-1));
+ }
+ for(const path of await sitemapAuthorPaths([...authors]))urls.push({url:origin+path});
  const body='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.map(x=>'<url><loc>'+escapeHtml(x.url)+'</loc>'+(x.updated?'<lastmod>'+x.updated+'</lastmod>':'')+'</url>').join('')+'</urlset>';
  return {statusCode:200,headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=0, s-maxage=300'},body};
 }

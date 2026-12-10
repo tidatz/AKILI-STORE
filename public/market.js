@@ -1,3 +1,4 @@
+import {reuseCheckoutAttempt} from './checkout-attempt.js';
 import {api,session,login,register,signout,authSettings,googleLogin,callback,recover,changePassword,safeNext,rememberNext} from './auth.js';
 import {shareBook} from './share.js';
 import {uploadMime,uploadBinary} from './uploads.js';
@@ -183,9 +184,17 @@ function verificationCheckout(bookId){
 function verificationAccountView(){
  return publicPage(`<section class="container section"><div class="auth-card" style="margin:0 auto"><p class="eyebrow">JARIBIO · TSh 500</p><h1>Tumia akaunti ya admin.</h1><p>${me?'Umeingia kwa <strong>'+h(me.email)+'</strong>. ':''}Jaribio hili linapatikana kwa akaunti yenye ruhusa ya admin.</p>${btn('switch-account','Ingia kwa akaunti ya admin',location.pathname+location.search,'btn primary block')}<p class="auth-foot">${link('/','Rudi dukani','text-link')}</p></div></section>`);
 }
+const reconciliationIssues={missing_reference:'Hakuna namba ya muamala',amount_mismatch:'Kiasi hakilingani',status_mismatch:'Hali za malipo hazilingani',pending_provider_check:'Bado inasubiri uthibitisho'};
+async function showPaymentReconciliation(after){
+ const d=await api('admin-payment-reconciliation',undefined,true,after?{after}:{});
+ modal('Oda za kukagua',`<p class="muted small">Rekodi za AKILI STORE za angalau dakika 15. Kukosekana kwa namba ya muamala hakuthibitishi kuwa mnunuzi hakulipa. Hakiki rekodi ya Snippe kabla ya kuomba malipo tena.</p>
+ ${table(['Oda','Kiasi','Hali ya oda','Tarehe','Inahitaji ukaguzi'],d.issues.map(x=>row([h(x.order_id),money(x.amount_tzs),badge(x.order_status),date(x.created_at),h(reconciliationIssues[x.issue]||x.issue)])).join(''),'Hakuna tofauti katika ukurasa huu.')}
+ <p class="muted small" role="status">${d.scanned} rekodi zimekaguliwa kwenye ukurasa huu.</p>
+ <div class="button-row">${after?btn('payment-reconciliation','Rudi mwanzo','','btn secondary'):''}${d.next_cursor?btn('payment-reconciliation','Ukurasa unaofuata',d.next_cursor,'btn primary','arrow'):''}</div>`);
+}
 function paymentActions(d){
  const b=d.books.find(b=>b.status==='published');
- return `<div class="button-row">${btn('verify-snippe','Thibitisha muunganisho','','btn secondary','shield')}${b&&!d.integration.payments_enabled&&!d.orders.some(o=>o.verification_test&&o.status==='paid')?link('/checkout/'+b.id+'?verify=1','Jaribu malipo · TSh 500','btn'):''}</div>`;
+ return `<div class="button-row">${btn('payment-reconciliation','Oda za kukagua','','btn secondary','receipt')}${btn('verify-snippe','Thibitisha muunganisho','','btn secondary','shield')}${b&&!d.integration.payments_enabled&&!d.orders.some(o=>o.verification_test&&o.status==='paid')?link('/checkout/'+b.id+'?verify=1','Jaribu malipo · TSh 500','btn'):''}</div>`;
 }
 function checkoutView(b){
  const verification=verificationCheckout(b.id),amount=verification?500:b.price_tzs,available=catalog.payments_enabled||verification;
@@ -321,6 +330,7 @@ document.addEventListener('click',async e=>{
   if(a==='verify-payment'){el.disabled=true;const r=await api('admin-verify',{orderId:id});invalidate();await render();toast('Hali ya malipo: '+(labels[r.status]||r.status));return;}
   if(a==='resend-access'){el.disabled=true;await api('admin-resend',{orderId:id});toast('Kiungo cha access kimetumwa kwenye email ya mnunuzi.');return;}
   if(a==='reset-password'){el.disabled=true;await recover(me.email,'/profile-settings');toast('Angalia email yako kwa kiungo cha kubadili nenosiri.');return;}
+  if(a==='payment-reconciliation'){el.disabled=true;await showPaymentReconciliation(id);return;}
   if(a==='verify-snippe'){el.disabled=true;const r=await api('admin-snippe-health');modal('Snippe',`<p>Muunganisho wa akaunti umethibitishwa.</p><p class="muted small">${r.payments_enabled?'Kupokea malipo kumewashwa.':'Kamilisha jaribio la ununuzi kabla ya kuwasha malipo.'}</p>`);return;}
   if(a==='sms-balance'){el.disabled=true;const r=await api('market-admin-sms-account');$('#sms-balance').textContent='Sender: '+r.sender+' · Salio: '+r.balance+' SMS';return;}
   if(a==='check-payment')return checkPayment();
@@ -410,7 +420,8 @@ document.addEventListener('submit',async e=>{
   if(form.id==='checkout-form'){
    const verification=form.dataset.verification==='true',fingerprint=JSON.stringify([form.dataset.id,me?.id||null,values.email||me?.email,values.name.trim(),values.phone.replace(/[^0-9]/g,''),verification]);
    let attempt;try{attempt=JSON.parse(sessionStorage.getItem('akili-checkout')||'null');}catch{}
-   if(!attempt||attempt.fingerprint!==fingerprint||Date.now()-attempt.createdAt>4*3600000){const bytes=crypto.getRandomValues(new Uint8Array(32));attempt={fingerprint,bookId:form.dataset.id,userId:me?.id||null,email:values.email||me?.email,verification,checkoutId:crypto.randomUUID(),clientSecret:Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join(''),createdAt:Date.now()};sessionStorage.setItem('akili-checkout',JSON.stringify(attempt));}
+   attempt=reuseCheckoutAttempt(attempt,fingerprint);
+   if(!attempt){const bytes=crypto.getRandomValues(new Uint8Array(32));attempt={fingerprint,bookId:form.dataset.id,userId:me?.id||null,email:values.email||me?.email,verification,checkoutId:crypto.randomUUID(),clientSecret:Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join(''),createdAt:Date.now()};sessionStorage.setItem('akili-checkout',JSON.stringify(attempt));}
    let referralToken='';try{const saved=JSON.parse(sessionStorage.getItem('akili-affiliate-attribution')||'null');if(saved&&Date.now()-saved.createdAt<30*86400000)referralToken=saved.token||'';}catch{}
    const result=await api('checkout',{...values,email:me?.email||values.email,bookId:attempt.bookId,checkoutId:attempt.checkoutId,clientSecret:attempt.clientSecret,verification:attempt.verification,referralToken});attempt.orderId=result.orderId;attempt.phone=values.phone;attempt.amount=result.amount_tzs;sessionStorage.setItem('akili-checkout',JSON.stringify(attempt));resumePayment(attempt.bookId);return;
   }
