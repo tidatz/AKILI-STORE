@@ -33,12 +33,12 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 |---:|---|:---:|---|---|
 | 16 | Hariri kitabu kilichochapishwa | P0 | TESTED | Owner editing covered by synthetic regression workflow |
 | 17 | Badilisha PDF | P0 | TESTED | Replacement creates version snapshot; valid PDF and regenerated sample tested |
-| 18 | Ondoa kitabu sokoni | P0 | NOT STARTED | Pending discovery and verification |
-| 19 | Hifadhi haki za wanunuzi wa zamani | P0 | INVESTIGATING | Archived buyer retained protected access in fixtures; original-vs-latest policy not decided |
+| 18 | Ondoa kitabu sokoni | P0 | TESTED | Existing admin archive removes a published book from public sale without deleting its PDF; fixture rejects new checkout and preserves both paid reader paths. Author self-service not verified. |
+| 19 | Hifadhi haki za wanunuzi wa zamani | P0 | INVESTIGATING | Archive-transition fixture preserves protected reading for paid guest and account; original-vs-latest edition policy not decided |
 | 20 | Badilisha cover | P1 | NOT STARTED | Pending discovery and verification |
 | 21 | Badilisha bei na maelezo | P1 | NOT STARTED | Pending discovery and verification |
 | 22 | Upload errors | P0 | TESTED | Malformed replacement leaves active file untouched; blank-slug upload now matches title entry and renaming without an explicit slug preserves the existing route (isolated regressions, not live) |
-| 23 | Automatic PDF preview | P1 | NOT STARTED | Pending discovery and verification |
+| 23 | Automatic PDF preview | P1 | TESTED | First full-PDF attachment and later replacement both create a private two-page sample in fixtures; hosted storage unverified. |
 | 24 | Direct publishing kwa waandishi walioidhinishwa | P0 | TESTED | Book-workflow fixture exercises owner publication and state checks; hosted publish and KYC policy still open. |
 | 25 | Book version management | P1 | NOT STARTED | Pending discovery and verification |
 | 26 | Product bundles | P2 | NOT STARTED | Pending discovery and verification |
@@ -159,7 +159,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 101 | Financial audit logs | P0 | INVESTIGATING | Atomic audit entry added for admin wallet adjustment; wider ledger/admin audit coverage not complete. |
 | 102 | Fraud prevention | P0 | NOT STARTED | Pending discovery and verification |
 | 103 | Backup/recovery | P1 | NOT STARTED | Pending discovery and verification |
-| 104 | Terms/Privacy/Refund | P1 | NOT STARTED | Pending discovery and verification |
+| 104 | Terms/Privacy/Refund | P1 | TESTED | Existing terms renderer now describes the in-store reading action; receipt and Library no longer promise unsupported downloads. Full policy approval and offline reading are outside this fixture. |
 | 105 | Admin financial reports | P1 | NOT STARTED | Pending discovery and verification |
 
 ## Testing & Deployment
