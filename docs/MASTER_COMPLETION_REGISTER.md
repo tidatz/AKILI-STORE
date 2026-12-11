@@ -49,11 +49,11 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 |---:|---|:---:|---|---|
 | 27 | Provider Unreachable | P0 | TESTED | Uncertain provider timeout preserves pending order and retry key; not a live payment |
 | 28 | Malipo yamefaulu lakini library haina kitabu | P0 | TESTED | Paid guest can reopen protected reading from email in local fixture; signed-in production records have entitlements; hosted flow not run |
-| 29 | Pending payments | P0 | TESTED | Same-attempt retry, bounded age, and read-only aged/unmatched order queue covered; provider reconciliation remains open. |
+| 29 | Pending payments | P0 | TESTED | Same-attempt retry, bounded age, and the read-only aged/unmatched queue covered; synthetic missing-reference matching does not authorize a retry. Merchant reconciliation remains open. |
 | 30 | Cancelled/expired payments | P0 | TESTED | Fixtures reject false success for expired/cancelled attempts; external confirmation remains open. |
 | 31 | Snippe webhook verification | P0 | TESTED | Invalid signature rejected and authoritative status checked in isolated API regression; no real webhook. |
 | 32 | Duplicate payment processing | P0 | TESTED | Same request key and replayed verified event covered; isolated SQL prevents duplicate settlement. No hosted proof. |
-| 33 | Payment reconciliation | P0 | INVESTIGATING | Read-only stale/unmatched reference queue is in the draft. Matching to authoritative merchant records is not verified. |
+| 33 | Payment reconciliation | P0 | INVESTIGATING | Offline exact-order UUID and amount/currency match triages synthetic provider rows without writes; ambiguous and unmatched rows stay unresolved. Authoritative merchant comparison remains unverified. |
 | 34 | Purchase notifications | P1 | TESTED | Distinct buyer receipt and credited-author sale SMS plus guest email passed local tests; live delivery pending |
 | 35 | Mitandao ya mobile money | P0 | BLOCKED | Merchant-specific coverage unverified. Snippe reported a Mixx by Yas collection issue; recovery and store impact not established. |
 
