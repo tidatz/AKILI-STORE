@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {PDFDocument} from 'pdf-lib';
 import sharp from 'sharp';
 import app from '../api/index.js';
@@ -19,6 +20,7 @@ async function fixture(fn,{admin=false,role='author',author=owner,book=baseBook,
   if(path==='/rest/v1/ebook_admins')return Response.json(admin?[{user_id:owner}]:[]);
   if(path==='/rest/v1/ebook_books'){
    if(opts.method==='PATCH'){patches.push(body);current={...current,...body};return Response.json([current]);}
+   if(opts.method==='POST'){current={...body};return Response.json([current]);}
    if(u.searchParams.has('slug'))return Response.json(u.searchParams.get('slug')==='eq.'+current.slug?[current]:[]);
    return Response.json([current]);
   }
@@ -124,3 +126,26 @@ test('incomplete author books stay unpublished and repeated publish clicks are i
  await fixture(async d=>{assert.equal((await req('market-submit-book',{id})).status,400);assert.equal(d.patches.length,0);},{book:{...baseBook,cover_path:null}});
  await fixture(async d=>{assert.equal((await req('market-submit-book',{id})).status,200);assert.equal(d.patches.length,0);},{book:{...baseBook,status:'published'}});
 });
+
+
+test('new draft save without a slug preserves accents and digits in the public URL handle',async()=>fixture(async d=>{
+ const r=await req('market-save-book',{title:'Café ya Fundi 2026',price_tzs:500});
+ assert.equal(r.status,200,await r.clone().text());assert.equal((await r.json()).book.slug,'cafe-ya-fundi-2026');
+ assert.equal(d.current().status,'draft');
+}));
+
+test('renaming a published book without a slug preserves its existing public route',async()=>fixture(async d=>{
+ const r=await req('market-save-book',{id,title:'Jina jipya 2026',price_tzs:500});
+ assert.equal(r.status,200,await r.clone().text());assert.equal((await r.json()).book.slug,published.slug);
+ const direct='/book/'+published.slug;
+ const {rewrites}=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
+ const rewrite=rewrites.find(x=>x.source==='/book/:slug');
+ const page=await app.fetch(new Request('https://store.test'+rewrite.destination.replace(':slug',direct.split('/').at(-1))));
+ assert.equal(page.status,200);assert.match(await page.text(),/Jina jipya 2026/);
+},{book:published}));
+
+
+test('an explicit valid custom slug is still accepted on draft save',async()=>fixture(async d=>{
+ const r=await req('market-save-book',{id,title:'Jina jipya 2026',price_tzs:500,slug:'chaguo-2026'});
+ assert.equal(r.status,200,await r.clone().text());assert.equal(d.current().slug,'chaguo-2026');
+}));

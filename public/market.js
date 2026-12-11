@@ -348,7 +348,8 @@ document.addEventListener('click',async e=>{
  const url=new URL(anchor.href,location.href);if(url.origin!==location.origin||url.pathname.startsWith('/authors/')||url.pathname.endsWith('.html')||url.hash&&url.pathname===location.pathname||url.pathname==='/reader.html')return;
  e.preventDefault();await navigate(url.pathname+url.search+url.hash);
 });
-document.addEventListener('input',e=>{if(e.target.form?.id==='book-form')refreshEditorReview(e.target.form);if(e.target.name==='slug')e.target.dataset.manual='1';if(e.target.name==='title'&&e.target.form?.id==='book-form'){const slug=e.target.form.elements.namedItem('slug');if(!slug.dataset.manual&&!e.target.form.dataset.id)slug.value=e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100).replace(/-$/,'');}if(e.target.id==='catalog-search'){filterSearch=e.target.value;updateCatalog();}if(e.target.id==='manage-search'){const q=e.target.value.toLowerCase();document.querySelectorAll('tr[data-filter]').forEach(row=>row.hidden=!row.dataset.filter.includes(q));}});
+const bookSlugFromTitle=title=>title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100).replace(/-$/,'');
+document.addEventListener('input',e=>{if(e.target.form?.id==='book-form')refreshEditorReview(e.target.form);if(e.target.name==='slug')e.target.dataset.manual='1';if(e.target.name==='title'&&e.target.form?.id==='book-form'){const slug=e.target.form.elements.namedItem('slug');if(!slug.dataset.manual&&!e.target.form.dataset.id)slug.value=bookSlugFromTitle(e.target.value);}if(e.target.id==='catalog-search'){filterSearch=e.target.value;updateCatalog();}if(e.target.id==='manage-search'){const q=e.target.value.toLowerCase();document.querySelectorAll('tr[data-filter]').forEach(row=>row.hidden=!row.dataset.filter.includes(q));}});
 let uploadCount=0,uploadQueue=Promise.resolve();
 const draftSaves=new WeakMap(),pendingUploads=new WeakMap();
 function bookFormValues(form){return Object.fromEntries(new FormData(form));}
@@ -358,7 +359,7 @@ async function ensureBookDraft(form){
  const title=form.elements.namedItem('title'),price=form.elements.namedItem('price_tzs'),slug=form.elements.namedItem('slug');
  if(!title?.value.trim()){title?.reportValidity();throw Error('Andika jina la kitabu kwanza ili kuanza kupakia faili.');}
  if(!price?.checkValidity()){price?.reportValidity();throw Error('Weka bei halali kabla ya kuanza kupakia faili.');}
- if(!slug.value.trim())slug.value=title.value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100).replace(/-$/,'');
+ if(!form.dataset.id&&!slug.value.trim())slug.value=bookSlugFromTitle(title.value);
  for(const [key,value] of [['author_name',me?.display_name||'Mwandishi'],['category','Biashara'],['language','Kiswahili']]){const input=form.elements.namedItem(key);if(input&&!input.value.trim())input.value=value;}
  if(form.dataset.id)return form.dataset.id;
  if(!draftSaves.has(form))draftSaves.set(form,api('market-save-book',bookFormValues(form)).then(result=>{

@@ -37,7 +37,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 19 | Hifadhi haki za wanunuzi wa zamani | P0 | INVESTIGATING | Archived buyer retained protected access in fixtures; original-vs-latest policy not decided |
 | 20 | Badilisha cover | P1 | NOT STARTED | Pending discovery and verification |
 | 21 | Badilisha bei na maelezo | P1 | NOT STARTED | Pending discovery and verification |
-| 22 | Upload errors | P0 | TESTED | Malformed replacement leaves active file untouched in regression suite |
+| 22 | Upload errors | P0 | TESTED | Malformed replacement leaves active file untouched; blank-slug upload now matches title entry and renaming without an explicit slug preserves the existing route (isolated regressions, not live) |
 | 23 | Automatic PDF preview | P1 | NOT STARTED | Pending discovery and verification |
 | 24 | Direct publishing kwa waandishi walioidhinishwa | P0 | TESTED | Book-workflow fixture exercises owner publication and state checks; hosted publish and KYC policy still open. |
 | 25 | Book version management | P1 | NOT STARTED | Pending discovery and verification |
@@ -172,7 +172,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 109 | Withdrawal integration tests | P0 | INVESTIGATING | Isolated threshold, fee, grants and reservation pass; external payouts and definitive-failure recovery remain open. |
 | 110 | Database migrations | P0 | INVESTIGATING | One forward migration tested on PGlite only; full migration chain not checked |
 | 111 | Review PR #17 | P0 | TESTED | PR #17 one-line normalization reviewed; tested stable ID and legacy cases instead |
-| 112 | Review full-system audit branch | P0 | INVESTIGATING | 4 commits ahead of main; integrated current regression slice, remaining branch-wide approval pending |
+| 112 | Review full-system audit branch | P0 | TESTED | Exact GitHub comparison against draft baseline ee9d243: 0 audit-branch-only commits/files; merge base dcff480. No cherry-pick necessary. Current draft regressions cover affected book-editor and marketplace code; hosted acceptance is separate. |
 | 113 | E2E checkout | P0 | INVESTIGATING | One isolated API test connects checkout, invalid signature, pending verification, replay, and buyer library. Real Snippe-to-library remains unverified. |
 | 114 | E2E author workflow | P0 | INVESTIGATING | Synthetic invite-to-author workspace passed; actual Auth, profile review and hosted author journeys are still open. |
 | 115 | Preview verification | P0 | BLOCKED | Exact Draft PR #18 passed CI; no verified isolated hosted preview aligned to the intended release. |
