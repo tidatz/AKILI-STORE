@@ -1,3 +1,4 @@
+import {paymentReconciliationPage} from '../payment-reconciliation.mjs';
 import crypto from 'node:crypto';
 import {experienceReady} from '../experience.mjs';
 import {HttpError,sha,randomToken,isUuid,clean,supa,rows,insert,patch,remove,eq,one,assetUrl,signFile,adminUser,snippe,verifyWebhook,applyPayment,generateAccess,emailAccess} from '../lib.mjs';
@@ -6,9 +7,14 @@ import {bookPage} from '../book-page.mjs';
 import {authorPage,storefrontPage,sitemap} from '../seo.mjs';
 import {marketplace,currentUser,validatePublication,publicBook,entitled} from '../marketplace.mjs';
 import {receiveSms} from '../communications.mjs';
+import {sendAuthorSaleSms,sendBuyerReceiptSms} from '../buyer-receipts.mjs';
 import {emailAuthorSale} from '../author-notifications.mjs';
 import {attachAffiliateOrder} from '../affiliates.mjs';
 
+async function notifyAuthorOfPaidSale(order){
+  if(process.env.EHUB_AUTHOR_SALE_SMS_ENABLED==='true')return sendAuthorSaleSms(order);
+  return emailAuthorSale(order);
+}
 const ok=(data,status=200)=>({statusCode:status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'},body:JSON.stringify(data)});
 const fail=(status,message)=>ok({error:message},status);
 const json=event=>{if((event.body||'').length>30000)throw new HttpError(413,'Data ni nyingi.');try{return JSON.parse(event.body||'{}')}catch{throw new HttpError(400,'JSON si sahihi.')}};
@@ -97,6 +103,11 @@ async function handle(event){
     if(!verification&&b.referralToken){try{await attachAffiliateOrder(order,b.referralToken,bookId);}catch(error){console.error('Affiliate attribution was not attached:',error.message);}}
     const existing=await one('ebook_payments',eq('order_id',order.id));
     if(existing)return ok({orderId:order.id,status:order.status,amount_tzs:order.amount_tzs});
+    // Snippe idempotency keys are retained for 24 hours. Never start another
+    // charge on an old unresolved order once the provider may forget its key.
+    const retryAge=Date.now()-Date.parse(order.created_at);
+    if(!Number.isFinite(retryAge)||retryAge<0||retryAge>=23*60*60*1000)
+      throw new HttpError(409,'Ombi la awali linahitaji kuthibitishwa. Wasiliana na msaada kabla ya kulipa tena.');
     const words=order.customer_name.split(/\s+/);
     let configuredUrl;
     try {
@@ -104,13 +115,20 @@ async function handle(event){
       if(configuredUrl.protocol!=='https:' || configuredUrl.username || configuredUrl.password ||
          configuredUrl.pathname!=='/' || configuredUrl.search || configuredUrl.hash) throw Error('Invalid URL');
     }catch{throw new HttpError(503,'SITE_URL lazima iwe anwani ya HTTPS ya website.');}
-    const result=await snippe('/payments',{method:'POST',
+    let result;
+    try{result=await snippe('/payments',{method:'POST',
       headers:{'Idempotency-Key':'eb'+order.id.replace(/-/g,'').slice(0,25)},
       body:{payment_type:'mobile',details:{amount:order.amount_tzs,currency:'TZS'},
         phone_number:order.customer_phone,customer:{firstname:words[0],lastname:words.slice(1).join(' ')||words[0],email:order.customer_email},
         webhook_url:configuredUrl.origin+'/api?action=webhook',
-        metadata:{order_id:order.id,...(verification?{verification_test:true}:{})}}});
-    if(!result?.reference)throw new HttpError(502,'Payment reference haijarudi.');
+        metadata:{order_id:order.id,...(verification?{verification_test:true}:{})}}});}
+    catch(error){
+      if(error?.name!=='TimeoutError'&&error?.name!=='AbortError'&&!(error instanceof TypeError))throw error;
+      // A network error does not tell us whether Snippe received the request.
+      // Leave the existing order intact and reuse its idempotency key on retry.
+      throw new HttpError(503,'Hatujathibitisha ombi la malipo. Kagua simu yako, kisha jaribu fomu hii hii bila kubadili taarifa.');
+    }
+    if(!result?.reference)throw new HttpError(503,'Namba ya muamala bado haijapatikana. Kagua simu yako kabla ya kujaribu fomu hii tena.');
     try{await insert('ebook_payments',{order_id:order.id,provider_reference:result.reference,
       amount_tzs:order.amount_tzs,currency:'TZS',status:'pending'});}
     catch(error){
@@ -143,11 +161,12 @@ async function handle(event){
         if(reserved?.length){
           try {
             const verified=await applyPayment(payment.provider_reference,order.id,'poll-'+randomToken().slice(0,32));
-            if(verified==='completed' && process.env.RESEND_API_KEY && process.env.EMAIL_FROM){
+            if(verified==='completed'){
               const paidOrder=await one('ebook_orders',eq('id',order.id));
-              await emailAccess(paidOrder);
+              await sendBuyerReceiptSms(paidOrder);
+              if(process.env.RESEND_API_KEY&&process.env.EMAIL_FROM)await emailAccess(paidOrder);
+              await notifyAuthorOfPaidSale(paidOrder);
             }
-            if(verified==='completed')await emailAuthorSale(await one('ebook_orders',eq('id',order.id)));
           } catch(error){
             // An outage or pending API response must never invent a paid state.
             console.error('Snippe verification unavailable',error?.status||'provider_error');
@@ -189,8 +208,9 @@ async function handle(event){
     if(verified==='pending')throw new HttpError(503,'Provider still pending.');
     if(verified==='completed'){
       const order=await one('ebook_orders',eq('id',payment.order_id));
+      await sendBuyerReceiptSms(order);
       const sent=await emailAccess(order);
-      await emailAuthorSale(order);
+      await notifyAuthorOfPaidSale(order);
       if(process.env.RESEND_API_KEY&&process.env.EMAIL_FROM&&!sent)
         throw new HttpError(503,'Email delivery retry required');
     }
@@ -215,6 +235,8 @@ async function handle(event){
   }
   if(action.startsWith('admin-')){
     await adminUser(event);
+    if(action==='admin-payment-reconciliation'&&method==='GET')
+      return ok(await paymentReconciliationPage(event.queryStringParameters?.after));
     if(action==='admin-snippe-health'&&method==='GET'){
       if(!process.env.SNIPPE_API_KEY || !process.env.SNIPPE_WEBHOOK_SECRET || !process.env.SITE_URL)
         throw new HttpError(503,'SNIPPE_API_KEY, SNIPPE_WEBHOOK_SECRET na SITE_URL zinahitajika.');
@@ -309,8 +331,9 @@ async function handle(event){
       const status=await applyPayment(p.provider_reference,p.order_id,'admin-'+crypto.randomUUID());
       if(status==='completed'){
         const order=await one('ebook_orders',eq('id',p.order_id));
+        await sendBuyerReceiptSms(order);
         await emailAccess(order);
-        await emailAuthorSale(order);
+        await notifyAuthorOfPaidSale(order);
       }
       return ok({status});
     }

@@ -1,11 +1,14 @@
+import {reserveWithdrawal} from './withdrawal-reservation.mjs';
 import crypto from 'node:crypto';
 import {HttpError,clean,sha,randomToken,supa,rows,one,insert,patch,eq} from './lib.mjs';
 
-const pct=value=>{
-  const n=Number(value);
-  if(!Number.isFinite(n)||n<0||n>100)throw new HttpError(400,'Commission lazima iwe kati ya 0% na 100% ya mgao wa AKILI STORE.');
-  return Math.round(n*100)/100;
+const SYSTEM_A_RATE=10;
+const fixedRate=value=>{
+  if(value!==undefined && ((typeof value!=='number' && typeof value!=='string') || Number(value)!==SYSTEM_A_RATE))
+    throw new HttpError(400,'Commission ya affiliate ni 10% ya bei ya kitabu.');
+  return SYSTEM_A_RATE;
 };
+const currentRates=records=>records.map(record=>({...record,commission_percent_of_platform:SYSTEM_A_RATE}));
 const safeCode=value=>clean(value,80).toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
 const uuid=value=>{if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||'')))throw new HttpError(400,'Kitambulisho si sahihi.');return value;};
 
@@ -19,14 +22,13 @@ export async function publicAffiliateVisit(params,headers={}){
   if(!code)throw new HttpError(400,'Link ya affiliate si sahihi.');
   const affiliate=await one('akili_affiliates',eq('code',code));
   if(!affiliate||affiliate.status!=='active')throw new HttpError(404,'Link hii ya affiliate haipatikani.');
-  let campaign=null,productId=null,rate=10;
+  let campaign=null,productId=null;
   if(params?.campaign){
     campaign=await one('akili_affiliate_campaigns',eq('code',safeCode(params.campaign)));
     const now=Date.now();
     if(!campaign||campaign.status!=='active'||Date.parse(campaign.starts_at)>now||
       campaign.ends_at&&Date.parse(campaign.ends_at)<=now)throw new HttpError(404,'Kampeni hii haipo au imefungwa.');
     if(campaign.product_id&&params.product&&campaign.product_id!==params.product)throw new HttpError(400,'Kampeni hii imefungwa kwa bidhaa maalumu.');
-    rate=Number(campaign.commission_percent_of_platform??10);
     productId=campaign.product_id||null;
   }
   if(params?.product){
@@ -35,10 +37,6 @@ export async function publicAffiliateVisit(params,headers={}){
     if(!product||product.status!=='published')throw new HttpError(404,'Bidhaa haipatikani.');
     if(campaign?.product_id&&campaign.product_id!==productId)throw new HttpError(400,'Bidhaa haifanani na kampeni.');
   }
-  if(!campaign&&productId){
-    const rule=await one('akili_affiliate_product_rules',eq('product_id',productId)+'&active=eq.true');
-    rate=Number(rule?.commission_percent_of_platform??10);
-  }
   const recent=await rows('akili_affiliate_clicks','select=id&'+eq('affiliate_id',affiliate.id)+'&created_at=gte.'+encodeURIComponent(new Date(Date.now()-5*60000).toISOString())+'&limit=50');
   if(recent.length>=50)throw new HttpError(429,'Link hii imetembelewa mara nyingi kwa muda mfupi. Jaribu baadaye.');
   const token=randomToken();
@@ -46,7 +44,7 @@ export async function publicAffiliateVisit(params,headers={}){
   const landing=clean(params?.landing,300);
   await insert('akili_affiliate_clicks',{
     affiliate_id:affiliate.id,campaign_id:campaign?.id||null,product_id:productId,
-    token_hash:sha(token),commission_percent_of_platform:rate,
+    token_hash:sha(token),commission_percent_of_platform:SYSTEM_A_RATE,
     landing_path:landing.startsWith('/')?landing.slice(0,300):'/',referrer_host:referrer,
     expires_at:new Date(Date.now()+30*86400000).toISOString()
   });
@@ -70,7 +68,7 @@ export async function attachAffiliateOrder(order,token,productId){
     await insert('akili_order_attributions',{
       order_id:order.id,click_id:click.id,affiliate_id:affiliate.id,
       campaign_id:click.campaign_id,product_id:productId,
-      commission_percent_of_platform:click.commission_percent_of_platform
+      commission_percent_of_platform:SYSTEM_A_RATE
     });
   }catch(error){
     const prior=await one('akili_order_attributions',eq('order_id',order.id));
@@ -105,15 +103,9 @@ export async function affiliateAction(u,action,b,method){
       supa('/rest/v1/rpc/akili_affiliate_summary',{method:'POST',body:{p_user_id:u.id}})
     ]);
     const summary=Array.isArray(summaryRows)?summaryRows[0]:summaryRows;
-    return {status:'active',code:affiliate.code,clicks:Number(summary?.clicks||0),ledger,earned:Number(summary?.earned||0),available:Number(summary?.available||0),campaigns,books,rules,withdrawals,policy:settings};
+    return {status:'active',code:affiliate.code,clicks:Number(summary?.clicks||0),ledger,earned:Number(summary?.earned||0),available:Number(summary?.available||0),campaigns:currentRates(campaigns),books,rules:currentRates(rules),withdrawals,policy:settings};
   }
-  if(action==='market-affiliate-withdraw'&&method==='POST'){
-    const amount=Number(b.amount_tzs);let phone=clean(b.phone,25).replace(/[^0-9]/g,'');if(phone.startsWith('0'))phone='255'+phone.slice(1);
-    if(!Number.isSafeInteger(amount)||!/^255\d{9}$/.test(phone))throw new HttpError(400,'Jaza kiasi na namba sahihi.');
-    await supa('/rest/v1/rpc/akili_request_withdrawal',{method:'POST',body:{p_user_id:u.id,p_amount:amount,p_phone:phone}});
-    await insert('akili_audit_logs',{actor_id:u.id,action:'affiliate.withdrawal_requested',target_id:u.id,details:{amount_tzs:amount}});
-    return {requested:true};
-  }
+  if(action==='market-affiliate-withdraw'&&method==='POST')return reserveWithdrawal(u.id,b,'affiliate');
   if(!action.startsWith('market-admin-affiliate-'))return undefined;
   if(!u.isAdmin)throw new HttpError(403,'Huna ruhusa ya admin.');
   if(action==='market-admin-affiliate-data'&&method==='GET'){
@@ -125,7 +117,7 @@ export async function affiliateAction(u,action,b,method){
       rows('ebook_books','select=id,title,slug,price_tzs,status&status=eq.published&order=title.asc&limit=500')
     ]);
     const profiles=affiliates.length?await rows('akili_profiles','select=user_id,display_name,email&user_id=in.('+affiliates.map(x=>x.user_id).join(',')+')'):[];
-    return {affiliates:affiliates.map(x=>({...x,display_name:profiles.find(p=>p.user_id===x.user_id)?.display_name||'',email:profiles.find(p=>p.user_id===x.user_id)?.email||''})),campaigns,rules,ledger,books};
+    return {affiliates:affiliates.map(x=>({...x,display_name:profiles.find(p=>p.user_id===x.user_id)?.display_name||'',email:profiles.find(p=>p.user_id===x.user_id)?.email||''})),campaigns:currentRates(campaigns),rules:currentRates(rules),ledger,books};
   }
   if(action==='market-admin-affiliate-status'&&method==='POST'){
     const id=uuid(b.id),status=b.status;
@@ -138,7 +130,7 @@ export async function affiliateAction(u,action,b,method){
   if(action==='market-admin-affiliate-campaign'&&method==='POST'){
     const name=clean(b.name,120),description=clean(b.description,1000);
     if(name.length<2)throw new HttpError(400,'Jina la kampeni linahitajika.');
-    const rate=pct(b.commission_percent_of_platform??10);
+    const rate=fixedRate(b.commission_percent_of_platform);
     const productId=b.product_id?uuid(b.product_id):null;
     if(productId){const product=await one('ebook_books',eq('id',productId),'id,status');if(!product||product.status!=='published')throw new HttpError(400,'Chagua bidhaa iliyochapishwa.');}
     const starts=b.starts_at?new Date(b.starts_at):new Date(),ends=b.ends_at?new Date(b.ends_at):null;
@@ -150,7 +142,7 @@ export async function affiliateAction(u,action,b,method){
     return {campaign:result[0]};
   }
   if(action==='market-admin-affiliate-campaign-rate'&&method==='POST'){
-    const id=uuid(b.id),rate=pct(b.commission_percent_of_platform??10);
+    const id=uuid(b.id),rate=fixedRate(b.commission_percent_of_platform);
     const result=await patch('akili_affiliate_campaigns',eq('id',id),{commission_percent_of_platform:rate,updated_at:new Date().toISOString()});
     if(!result.length)throw new HttpError(404,'Kampeni haijapatikana.');
     await insert('akili_audit_logs',{actor_id:u.id,action:'affiliate.campaign_rate_updated',target_id:id,details:{rate}});
@@ -165,10 +157,10 @@ export async function affiliateAction(u,action,b,method){
     return {saved:true};
   }
   if(action==='market-admin-affiliate-product-rule'&&method==='POST'){
-    const productId=uuid(b.product_id),rate=pct(b.commission_percent_of_platform??10),active=b.active!==false;
+    const productId=uuid(b.product_id),rate=fixedRate(b.commission_percent_of_platform),active=!(b.active===false||b.active==='false');
     const product=await one('ebook_books',eq('id',productId),'id,status');if(!product||product.status!=='published')throw new HttpError(400,'Chagua bidhaa iliyochapishwa.');
     const existing=await one('akili_affiliate_product_rules',eq('product_id',productId));
-    const values={commission_percent_of_platform:rate,active:!(b.active===false||b.active==='false'),updated_at:new Date().toISOString()};
+    const values={commission_percent_of_platform:rate,active,updated_at:new Date().toISOString()};
     const result=existing?await patch('akili_affiliate_product_rules',eq('product_id',productId),values):await insert('akili_affiliate_product_rules',{product_id:productId,...values,created_by:u.id});
     await insert('akili_audit_logs',{actor_id:u.id,action:'affiliate.product_rule_updated',target_id:productId,details:{rate,active}});
     return {saved:true,rule:result[0]};
