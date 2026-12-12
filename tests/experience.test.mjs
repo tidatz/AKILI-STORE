@@ -100,9 +100,9 @@ test('public book previews include an escaped book name and cover, without priva
 }));
 test('sharing always creates a public named book link, even from a private reader token URL',async()=>{
  const l=Object.getOwnPropertyDescriptor(globalThis,'location'),n=Object.getOwnPropertyDescriptor(globalThis,'navigator');const shares=[];
- Object.defineProperty(globalThis,'location',{configurable:true,value:{origin:'https://store.test',href:'https://store.test/reader.html?token=private'}});
+ Object.defineProperty(globalThis,'location',{configurable:true,value:{origin:'https://store.test',href:'https://store.test/reader.html?token=private&ref=unrelated&campaign=other'}});
  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async url=>shares.push(url)}}});
- try{const b={slug:'kitabu-cha-maarifa',title:'Maarifa'};assert.equal(publicBookLink(b.slug),'https://store.test/book/kitabu-cha-maarifa');assert.equal((await shareBook(b)).copied,true);assert.equal(shares[0].includes('token'),false);assert.throws(()=>publicBookLink('../reader.html'));}
+ try{const b={slug:'kitabu-cha-maarifa',title:'Maarifa'};assert.equal(publicBookLink(b.slug),'https://store.test/book/kitabu-cha-maarifa');assert.equal((await shareBook(b)).copied,true);assert.deepEqual(shares,['https://store.test/book/kitabu-cha-maarifa']);assert.throws(()=>publicBookLink('../reader.html'));}
  finally{for(const[k,d]of [['location',l],['navigator',n]]){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 });
 

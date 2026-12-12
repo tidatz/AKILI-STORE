@@ -14,7 +14,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 6 | Search, categories, filters na sorting | P1 | NOT STARTED | Pending discovery and verification |
 | 7 | Carousel ya vitabu | P2 | NOT STARTED | Pending discovery and verification |
 | 8 | Picha za WhatsApp | P1 | NOT STARTED | Pending discovery and verification |
-| 9 | Direct book links | P1 | TESTED | All 11 public book URLs verified on 98bad5c; exact book page, no catalog nav, correct checkout link. |
+| 9 | Direct book links | P1 | TESTED | All 11 public book URLs verified on 98bad5c. Draft fixtures confirm published-only Share in receipts/library, exact public links without referral or reader data, and continued protected reading after archive. |
 
 ## Author Onboarding & Access
 
@@ -123,7 +123,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | ID | Original requirement | Priority | State | Cause / implementation / test or blocker |
 |---:|---|:---:|---|---|
 | 77 | Vitabu vitafutike Google | P1 | NOT STARTED | Pending discovery and verification |
-| 78 | Dynamic titles/descriptions | P1 | NOT STARTED | Pending discovery and verification |
+| 78 | Dynamic titles/descriptions | P1 | TESTED | Isolated server response tests verify canonical book and author titles, description precedence, escaping and fallbacks. This is not evidence of Google indexing or WhatsApp rendering. |
 | 79 | Dynamic XML sitemap | P1 | TESTED | Sitemap route present on public release; full indexing excluded. |
 | 80 | Robots.txt | P1 | TESTED | Robots routing checked on public release; private paths kept distinct from public author paths. |
 | 81 | Book structured data | P1 | TESTED | Public book structured data checked; Google indexing not established. |

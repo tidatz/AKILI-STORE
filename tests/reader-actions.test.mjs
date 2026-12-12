@@ -8,11 +8,11 @@ const editor=source.slice(0,source.lastIndexOf('\n(async()=>{const settings=awai
 const book={id:'qa-book',title:'Kitabu cha jaribio',author_name:'Mwandishi QA'};
 const order={id:'qa-order-001',email:'reader@example.invalid',status:'paid',amount_tzs:1000};
 const token='a'.repeat(64);
-const render=receipt=>runInNewContext(editor+'\n;({purchaseView,libraryCards,policies})',{
+const render=(receipt,{listeners={},shareBook=()=>{}}={})=>runInNewContext(editor+'\n;({purchaseView,libraryCards,policies})',{
  location:{pathname:'/purchase/qa-order-001',hash:'',search:''},
- document:{addEventListener(){},querySelector:()=>({addEventListener(){}})},window:{addEventListener(){}},
+ document:{addEventListener:(type,handler)=>{listeners[type]=handler;},querySelector:()=>({addEventListener(){}})},window:{addEventListener(){}},
  sessionStorage:{getItem:key=>key==='akili-intro'?'1':key==='akili-receipt'&&receipt?JSON.stringify(receipt):null},
- URLSearchParams, icon:()=>'',safeNext:x=>x
+ URLSearchParams, shareBook, icon:()=>'',safeNext:x=>x
 });
 const noDownload=markup=>assert.doesNotMatch(markup,/Pakua PDF|data-action="download-(?:receipt|book)"|fungua au pakua/i);
 
@@ -47,4 +47,31 @@ test('purchase policies describe in-store reading rather than promising a downlo
  const html=render().policies();
  assert.match(html,/soma kitabu chako ndani ya AKILI STORE/i);
  noDownload(html);
+});
+
+test('archived and unknown share eligibility stay hidden for paid guest, account and library views',()=>{
+ const views=render({orderId:order.id,token});
+ for(const can_share of [false,undefined]){
+  const archived={...book,slug:'kitabu-cha-jaribio',can_share};
+  for(const account_bound of [false,true]){
+   const receipt=views.purchaseView({order:{...order,account_bound},book:archived});
+   assert.doesNotMatch(receipt,/data-action="share-book"/);
+   assert.match(receipt,/Soma kitabu/);
+  }
+  const library=views.libraryCards([archived]);
+  assert.doesNotMatch(library,/data-action="share-book"/);
+  assert.match(library,/Anza kusoma/);
+ }
+});
+test('a reopened paid guest receipt shares its specific published book without a loaded catalogue',async()=>{
+ const listeners={},attempts=[];
+ const views=render({orderId:order.id,token},{listeners,shareBook:async b=>{attempts.push({...b});return {shared:true};}});
+ const published={...book,slug:'kitabu-cha-jaribio',can_share:true};
+ const sharePattern=/data-action="share-book" data-share-slug="([^"]+)" data-share-title="([^"]+)"/;
+ for(const account_bound of [false,true])assert.match(views.purchaseView({order:{...order,account_bound},book:published}),sharePattern);
+ assert.match(views.libraryCards([published]),sharePattern);
+ const guest=views.purchaseView({order:{...order,account_bound:false},book:published});
+ const [,shareSlug,shareTitle]=guest.match(sharePattern);
+ await listeners.click({preventDefault(){},target:{closest:()=>({dataset:{action:'share-book',shareSlug,shareTitle}})}});
+ assert.deepEqual(attempts,[{slug:published.slug,title:published.title}]);
 });

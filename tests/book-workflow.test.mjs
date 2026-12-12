@@ -4,11 +4,13 @@ import {readFileSync} from 'node:fs';
 import {PDFDocument} from 'pdf-lib';
 import sharp from 'sharp';
 import app from '../api/index.js';
+import {sha} from '../netlify/lib.mjs';
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',id='33333333-3333-4333-8333-333333333333';
 const full=await PDFDocument.create();for(let i=0;i<7;i++)full.addPage();const pdf=await full.save();
 const png=await sharp({create:{width:12,height:18,channels:3,background:'#1d4ed8'}}).png().toBuffer();
 const baseBook={id,author_id:owner,author_name:'QA',title:'Maarifa',slug:'maarifa',category:'Biashara',price_tzs:500,cover_path:id+'/cover.png',pdf_path:id+'/full.pdf',preview_path:null,status:'draft'};
 const orderId='44444444-4444-4444-8444-444444444444',guestOrderId='55555555-5555-4555-8555-555555555555';
+const guestSecret='b'.repeat(64);
 const req=(action,values,{authenticated=true}={})=>app.fetch(new Request('https://store.test/api?action='+action,{method:'POST',headers:{...(authenticated?{Authorization:'Bearer qa'}:{}),'Content-Type':'application/json'},body:JSON.stringify(values)}));
 async function fixture(fn,{admin=false,role='author',author=owner,book=baseBook,paid=false,paidBookId=id,guestExpires=null,checkout=false}={}){
  const oldFetch=global.fetch,env={SUPABASE_URL:'https://database.test',SUPABASE_PUBLISHABLE_KEY:'public',SUPABASE_SERVICE_ROLE_KEY:'private',RESEND_API_KEY:'',EMAIL_FROM:'',SITE_URL:'https://store.test',SNIPPE_API_KEY:'mock-only',SNIPPE_WEBHOOK_SECRET:'mock-only',SNIPPE_PAYMENTS_ENABLED:String(checkout)},prev=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env);
@@ -34,7 +36,7 @@ async function fixture(fn,{admin=false,role='author',author=owner,book=baseBook,
   if(path==='/rest/v1/akili_entitlements')return Response.json(paid?[{order_id:orderId,book_id:id,user_id:owner}]:[]);
   if(path==='/rest/v1/ebook_access_tokens')return Response.json(guestExpires?[{id:'fixture-access',order_id:guestOrderId,expires_at:guestExpires,revoked_at:null}]:[]);
   if(path==='/rest/v1/ebook_orders'){
-   if(guestExpires&&u.searchParams.get('id')==='eq.'+guestOrderId)return Response.json([{id:guestOrderId,user_id:null,book_id:id,status:'paid'}]);
+   if(guestExpires&&u.searchParams.get('id')==='eq.'+guestOrderId)return Response.json([{id:guestOrderId,user_id:null,book_id:id,status:'paid',checkout_secret_hash:sha(guestSecret)}]);
    return Response.json(paid?[{id:orderId,user_id:owner,book_id:paidBookId,status:'paid'}]:[]);
   }
   if(path==='/rest/v1/ebook_access_events')return Response.json([body]);
@@ -170,10 +172,23 @@ test('first full-PDF attachment generates two protected sample pages without a m
 },{book:{...baseBook,pdf_path:null,preview_path:null}}));
 
 test('admin archive stops new public purchases but preserves paid account and guest protected access',async()=>fixture(async d=>{
- assert.equal((await req('public-book',{slug:published.slug},{authenticated:false})).status,200);
+ const readBook=async r=>{assert.equal(r.status,200,await r.clone().text());return (await r.json()).book;};
+ const accountReceipt=()=>req('receipt',{orderId});
+ const guestReceipt=()=>req('receipt',{orderId:guestOrderId,clientSecret:guestSecret},{authenticated:false});
+ const library=()=>app.fetch(new Request('https://store.test/api?action=market-library',{headers:{Authorization:'Bearer qa'}}));
+ const publishedDto=await readBook(await req('public-book',{slug:published.slug},{authenticated:false}));
+ assert.equal(publishedDto.can_share,true);
+ for(const getReceipt of [accountReceipt,guestReceipt])assert.equal((await readBook(await getReceipt())).can_share,true);
  const archived=await req('market-admin-moderate',{id,status:'archived'});assert.equal(archived.status,200,await archived.clone().text());
  assert.equal(d.current().status,'archived');assert.equal(d.versions[0].snapshot.status,'published');
  assert.equal((await req('public-book',{slug:published.slug},{authenticated:false})).status,404);
+ for(const getReceipt of [accountReceipt,guestReceipt]){
+  const book=await readBook(await getReceipt());
+  assert.equal(book.can_share,false);assert.equal(book.id,id);assert.equal(book.pdf_path,undefined);
+ }
+ const libraryResult=await library();assert.equal(libraryResult.status,200,await libraryResult.clone().text());
+ const [owned]= (await libraryResult.json()).books;
+ assert.equal(owned.id,id);assert.equal(owned.can_share,false);assert.equal(owned.pdf_path,undefined);
  const fresh=await req('checkout',{bookId:id,checkoutId:'66666666-6666-4666-8666-666666666666',name:'Reader QA',email:'another@example.invalid',phone:'255700000000',clientSecret:'c'.repeat(64)},{authenticated:false});
  assert.equal(fresh.status,409,await fresh.clone().text());assert.match((await fresh.json()).error,/tayari kwa mauzo/);
  const account=await req('market-access',{bookId:id,purpose:'read'});assert.equal(account.status,200,await account.clone().text());assert.equal((await account.json()).protected,true);
