@@ -19,5 +19,6 @@ Disallow: /auth/
 Disallow: /invite
 Disallow: /join-author
 Disallow: /search
+Disallow: /affiliate-dashboard
 Disallow: /api
 Sitemap: https://www.akilistore.com/sitemap.xml

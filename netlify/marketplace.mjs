@@ -250,7 +250,9 @@ export async function marketplace(event,action){
  if(action==='market-author-data'&&method==='GET'){
    authorizeAuthor(u);
    const [books,ledgerRows,withdrawals,settings]=await Promise.all([rows('ebook_books','select=*&'+eq('author_id',u.id)+'&order=created_at.desc'),walletRows('akili_ledger','account,order_id,amount_tzs,created_at',authorLedgerScope(u.id)),walletRows('akili_withdrawals','user_id,amount_tzs,fee_tzs,phone,status,reference,note,created_at,processed_at',eq('user_id',u.id)),one('ebook_site_settings','id=eq.1','withdrawal_min_tzs,withdrawal_fee_tzs')]);
-   const customerOrders=books.length?await rows('ebook_orders','select=id,book_id,customer_name,customer_email,customer_phone,amount_tzs,currency,status,created_at,paid_at&book_id=in.('+books.map(x=>x.id).join(',')+')&status=in.(paid,pending,failed)&order=created_at.desc&limit=1000'):[];
+   // Dashboard activity needs order totals, not customer contact data. CRM disclosure
+   // requires a separate authorized consent-aware workflow.
+   const customerOrders=books.length?await rows('ebook_orders','select=id,book_id,amount_tzs,currency,status,created_at,paid_at&book_id=in.('+books.map(x=>x.id).join(',')+')&status=eq.paid&verification_test=eq.false&order=created_at.desc&limit=1000'):[];
    const signedAmount=entry=>entry.account==='author_reversal'?-entry.amount_tzs:entry.amount_tzs;
    const sales=new Map();
    for(const entry of ledgerRows){
@@ -269,7 +271,7 @@ export async function marketplace(event,action){
    const ledger=[...sales.values()].sort(newestFirst);
    const earned=ledgerRows.filter(x=>['author','author_adjustment','author_reversal'].includes(x.account)).reduce((s,x)=>s+signedAmount(x),0);
    const reserved=withdrawals.filter(x=>['pending','paid'].includes(x.status)).reduce((s,x)=>s+x.amount_tzs,0);
-   return {books:books.map(x=>({...x,cover_url:assetUrl(x.cover_path)})),ledger,customerOrders,withdrawals:withdrawals.sort(newestFirst),balance:{earned,available:earned-reserved,pending:withdrawals.filter(x=>x.status==='pending').reduce((s,x)=>s+x.amount_tzs,0),withdrawn:withdrawals.filter(x=>x.status==='paid').reduce((s,x)=>s+x.amount_tzs-x.fee_tzs,0)},policy:{...settings,withdrawal_min_tzs:AUTHOR_WITHDRAWAL_MIN_TZS,withdrawal_fee_tzs:AUTHOR_WITHDRAWAL_FEE_TZS}};
+   return {books:books.map(x=>({...x,cover_url:assetUrl(x.cover_path)})),ledger,customerOrders:customerOrders.filter(o=>o.status==='paid'&&books.some(book=>book.id===o.book_id)).map(({id,book_id,amount_tzs,currency,status,created_at,paid_at})=>({id,book_id,amount_tzs,currency,status,created_at,paid_at})),withdrawals:withdrawals.sort(newestFirst),balance:{earned,available:earned-reserved,pending:withdrawals.filter(x=>x.status==='pending').reduce((s,x)=>s+x.amount_tzs,0),withdrawn:withdrawals.filter(x=>x.status==='paid').reduce((s,x)=>s+x.amount_tzs-x.fee_tzs,0)},policy:{...settings,withdrawal_min_tzs:AUTHOR_WITHDRAWAL_MIN_TZS,withdrawal_fee_tzs:AUTHOR_WITHDRAWAL_FEE_TZS}};
  }
  if(action==='market-save-book'&&method==='POST'){
    authorizeAuthor(u);const existing=b.id?await ownBook(u,b.id):null;

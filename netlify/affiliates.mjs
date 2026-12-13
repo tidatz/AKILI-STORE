@@ -8,6 +8,10 @@ const fixedRate=value=>{
     throw new HttpError(400,'Commission ya affiliate ni 10% ya bei ya kitabu.');
   return SYSTEM_A_RATE;
 };
+const campaignAvailable=(campaign,now=Date.now())=>{
+  const start=Date.parse(campaign?.starts_at),end=campaign?.ends_at?Date.parse(campaign.ends_at):Infinity;
+  return campaign?.status==='active'&&Number.isFinite(start)&&start<=now&&end>now;
+};
 const currentRates=records=>records.map(record=>({...record,commission_percent_of_platform:SYSTEM_A_RATE}));
 const safeCode=value=>clean(value,80).toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
 const uuid=value=>{if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value||'')))throw new HttpError(400,'Kitambulisho si sahihi.');return value;};
@@ -26,8 +30,7 @@ export async function publicAffiliateVisit(params,headers={}){
   if(params?.campaign){
     campaign=await one('akili_affiliate_campaigns',eq('code',safeCode(params.campaign)));
     const now=Date.now();
-    if(!campaign||campaign.status!=='active'||Date.parse(campaign.starts_at)>now||
-      campaign.ends_at&&Date.parse(campaign.ends_at)<=now)throw new HttpError(404,'Kampeni hii haipo au imefungwa.');
+    if(!campaignAvailable(campaign,now))throw new HttpError(404,'Kampeni hii haipo au imefungwa.');
     if(campaign.product_id&&params.product&&campaign.product_id!==params.product)throw new HttpError(400,'Kampeni hii imefungwa kwa bidhaa maalumu.');
     productId=campaign.product_id||null;
   }
@@ -36,6 +39,9 @@ export async function publicAffiliateVisit(params,headers={}){
     const product=await one('ebook_books',eq('id',productId),'id,status');
     if(!product||product.status!=='published')throw new HttpError(404,'Bidhaa haipatikani.');
     if(campaign?.product_id&&campaign.product_id!==productId)throw new HttpError(400,'Bidhaa haifanani na kampeni.');
+  }else if(productId){
+    const product=await one('ebook_books',eq('id',productId),'id,status');
+    if(!product||product.status!=='published')throw new HttpError(404,'Bidhaa haipatikani.');
   }
   const recent=await rows('akili_affiliate_clicks','select=id&'+eq('affiliate_id',affiliate.id)+'&created_at=gte.'+encodeURIComponent(new Date(Date.now()-5*60000).toISOString())+'&limit=50');
   if(recent.length>=50)throw new HttpError(429,'Link hii imetembelewa mara nyingi kwa muda mfupi. Jaribu baadaye.');
@@ -95,7 +101,7 @@ export async function affiliateAction(u,action,b,method){
     if(!affiliate||affiliate.status!=='active')return {status:affiliate?.status||'not_applied'};
     const [ledger,campaigns,books,rules,withdrawals,settings,summaryRows]=await Promise.all([
       rows('akili_ledger','select=order_id,amount_tzs,created_at,campaign_id&account=eq.affiliate&'+eq('affiliate_id',affiliate.id)+'&order=created_at.desc&limit=300'),
-      rows('akili_affiliate_campaigns','select=name,code,product_id,starts_at,ends_at,commission_percent_of_platform&status=eq.active&order=created_at.desc&limit=100'),
+      rows('akili_affiliate_campaigns','select=name,code,product_id,starts_at,ends_at,status,commission_percent_of_platform&status=eq.active&order=created_at.desc&limit=100'),
       rows('ebook_books','select=id,title,slug,price_tzs&status=eq.published&order=title.asc&limit=250'),
       rows('akili_affiliate_product_rules','select=product_id,commission_percent_of_platform&active=eq.true'),
       rows('akili_withdrawals','select=*&'+eq('user_id',u.id)+'&order=created_at.desc&limit=100'),
@@ -103,7 +109,7 @@ export async function affiliateAction(u,action,b,method){
       supa('/rest/v1/rpc/akili_affiliate_summary',{method:'POST',body:{p_user_id:u.id}})
     ]);
     const summary=Array.isArray(summaryRows)?summaryRows[0]:summaryRows;
-    return {status:'active',code:affiliate.code,clicks:Number(summary?.clicks||0),ledger,earned:Number(summary?.earned||0),available:Number(summary?.available||0),campaigns:currentRates(campaigns),books,rules:currentRates(rules),withdrawals,policy:settings};
+    return {status:'active',code:affiliate.code,clicks:Number(summary?.clicks||0),ledger,earned:Number(summary?.earned||0),available:Number(summary?.available||0),campaigns:currentRates(campaigns.filter(c=>campaignAvailable(c)&&(!c.product_id||books.some(b=>b.id===c.product_id)))),books,rules:currentRates(rules),withdrawals,policy:settings};
   }
   if(action==='market-affiliate-withdraw'&&method==='POST')return reserveWithdrawal(u.id,b,'affiliate');
   if(!action.startsWith('market-admin-affiliate-'))return undefined;

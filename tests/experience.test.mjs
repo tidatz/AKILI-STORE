@@ -302,3 +302,32 @@ test('admin balance rejects invalid, non-admin and stale submissions without a d
   assert.equal(calls.some(c=>c.path==='/rest/v1/akili_ledger'),false);
  },{admin:true,overrides:{'/rest/v1/rpc/akili_adjust_author_balance':()=>({error})}});
 });
+
+test('admin can restrict and reactivate another user, but reader cannot, and actor is verified',async()=>{
+ for(const admin of [false,true])await fixture(async calls=>{
+  for(const operation of ['restricted','active']){
+   const r=await req('market-admin-account',{userId:other,operation,actor:other});
+   assert.equal(r.status,admin?200:403);
+  }
+  const writes=calls.filter(c=>c.path.endsWith('/rpc/akili_manage_user'));
+  assert.equal(writes.length,admin?2:0);
+  for(const c of writes){const b=JSON.parse(c.opts.body);assert.equal(b.p_actor,actor);assert.equal(b.p_user,other);assert.equal(b.p_operation,'account');}
+ },{admin});
+});
+
+test('author activity excludes unpaid orders and buyer contacts even if upstream returns extra fields',async()=>fixture(async calls=>{
+ const r=await req('market-author-data');assert.equal(r.status,200,await r.clone().text());
+ const {customerOrders}=await r.json();assert.equal(customerOrders.length,1);
+ assert.equal(customerOrders[0].id,orderId);
+ for(const key of ['customer_name','customer_email','customer_phone'])assert.equal(customerOrders[0][key],undefined);
+ const q=new URLSearchParams(calls.find(c=>c.path.endsWith('/ebook_orders')).query);
+ assert.equal(q.get('status'),'eq.paid');assert.equal(q.get('verification_test'),'eq.false');assert.doesNotMatch(q.get('select'),/customer_/);
+},{overrides:{
+ '/rest/v1/akili_profiles':()=>[{user_id:actor,role:'author',status:'active'}],
+ '/rest/v1/ebook_books':()=>[{id:bookId,author_id:actor,status:'published'}],
+ '/rest/v1/ebook_orders':()=>[
+ {id:orderId,book_id:bookId,status:'paid',customer_email:'private@example.invalid',customer_name:'Private',customer_phone:'123'},
+ {id:other,book_id:bookId,status:'pending'},
+ {id:actor,book_id:other,status:'paid'}
+ ]
+}}));

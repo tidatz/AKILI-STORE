@@ -11,8 +11,8 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub review baseline 
 | 3 | Viungo vya zamani vya waandishi | P1 | INVESTIGATING | Unambiguous old links redirect; ambiguous Dr Swabur legacy slug fails closed. Local 13 December patch detects duplicate profile/book-credit matches beyond a smaller server page cap and bounds row/request work. Canonical ID route works. Historical alias mapping and hosted behavior remain open. |
 | 4 | Vitabu vya mwandishi husika pekee | P0 | TESTED | Published books bound to exact author • storefront suite |
 | 5 | Preview za vitabu | P1 | TESTED | Book-workflow fixture covers PDF sample access; hosted reading and on-device behavior remain open. |
-| 6 | Search, categories, filters na sorting | P1 | NOT STARTED | Pending discovery and verification |
-| 7 | Carousel ya vitabu | P2 | NOT STARTED | Pending discovery and verification |
+| 6 | Search, categories, filters na sorting | P1 | TESTED | Catalog search normalizes accents and whitespace; category and price/title sorting tested against local UI fixture. Full catalog pagination and hosted device acceptance still open. |
+| 7 | Carousel ya vitabu | P2 | TESTED | Existing carousel verified for all fixture titles, empty/single states, keyboard duplicate isolation and reduced-motion CSS. Live homepage displayed 11 book links on c7ce658; full mobile interaction remains open. |
 | 8 | Picha za WhatsApp | P1 | NOT STARTED | Pending discovery and verification |
 | 9 | Direct book links | P1 | TESTED | All 11 public book URLs verified on 98bad5c. Draft fixtures confirm published-only Share in receipts/library, exact public links without referral or reader data, and continued protected reading after archive. |
 
@@ -25,7 +25,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub review baseline 
 | 12 | Author profile na KYC | P0 | INVESTIGATING | Profile edit exists. Identity verification policy, workflow and acceptance evidence still open. Invitation does not establish KYC. |
 | 13 | Dashboard sahihi baada ya login | P0 | TESTED | Isolated API fixture transitions invited reader to author workspace using refreshed role; hosted login/browser routing still open. |
 | 14 | Author permissions frontend/backend | P0 | INVESTIGATING | Marketplace regression covers permission before and after invite plus ownership boundaries; hosted front-to-back acceptance pending. |
-| 15 | Admin kusimamisha/kurejesha akaunti | P1 | NOT STARTED | Pending discovery and verification |
+| 15 | Admin kusimamisha/kurejesha akaunti | P1 | TESTED | Isolated API regression verifies admin-only restrict/reactivate using verified actor; hosted account changes and database RPC lifecycle remain unverified. |
 
 ## Book Management
 
@@ -35,8 +35,8 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub review baseline 
 | 17 | Badilisha PDF | P0 | TESTED | Replacement creates version snapshot; valid PDF and regenerated sample tested |
 | 18 | Ondoa kitabu sokoni | P0 | TESTED | Existing admin archive removes a published book from public sale without deleting its PDF; fixture rejects new checkout and preserves both paid reader paths. Author self-service not verified. |
 | 19 | Hifadhi haki za wanunuzi wa zamani | P0 | INVESTIGATING | Archive-transition fixture preserves protected reading for paid guest and account; original-vs-latest edition policy not decided |
-| 20 | Badilisha cover | P1 | NOT STARTED | Pending discovery and verification |
-| 21 | Badilisha bei na maelezo | P1 | NOT STARTED | Pending discovery and verification |
+| 20 | Badilisha cover | P1 | TESTED | Isolated published cover replacement preserves PDF, price, public route and prior snapshot; hosted upload unverified. |
+| 21 | Badilisha bei na maelezo | P1 | TESTED | Isolated published price and description update preserves slug, publication state and prior snapshot; hosted editor acceptance remains open. |
 | 22 | Upload errors | P0 | TESTED | Malformed replacement leaves active file untouched; blank-slug upload now matches title entry and renaming without an explicit slug preserves the existing route (isolated regressions, not live) |
 | 23 | Automatic PDF preview | P1 | TESTED | First full-PDF attachment and later replacement both create a private two-page sample in fixtures; hosted storage unverified. |
 | 24 | Direct publishing kwa waandishi walioidhinishwa | P0 | TESTED | Book-workflow fixture exercises owner publication and state checks; hosted publish and KYC policy still open. |
@@ -84,8 +84,8 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub review baseline 
 | 51 | Production DB migration | P0 | BLOCKED | The matching baseline was retrieved read-only on 13 December and fixed System A passed locally. Automated approval review prevents exporting the private definition into this public repository; CI still runs four public fixtures. Full ordered migration rehearsal and release coordination remain before production application. No guard was bypassed. |
 | 52 | Affiliate attribution | P0 | TESTED | Link attribution, old click compatibility, and self-referral rejection passed mocked API regressions; end-to-end provider workflow unverified. |
 | 53 | Duplicate commissions | P0 | TESTED | Repeated settlement produced no second ledger entries in isolated DB. Concurrent provider delivery remains unverified. |
-| 54 | Campaign management | P1 | NOT STARTED | Pending discovery and verification |
-| 55 | Affiliate dashboard na sales reports | P1 | NOT STARTED | Pending discovery and verification |
+| 54 | Campaign management | P1 | TESTED | Isolated admin campaign create/pause, fixed rate, audit and invalid/expired/product availability checks pass; hosted campaign lifecycle remains open. |
+| 55 | Affiliate dashboard na sales reports | P1 | TESTED | Affiliate dashboard direct Vercel route and private cache/index headers added; isolated dashboard API verifies scoped ledger, withdrawals, campaign eligibility and summary. Hosted sign-in and real financial totals remain open. |
 | 56 | Affiliate withdrawals | P0 | INVESTIGATING | Active affiliate reservation and replay verified in isolated SQL; fee policy, shared balances and payout delivery not redefined or verified. |
 
 ## CRM
@@ -178,6 +178,10 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub review baseline 
 | 115 | Preview verification | P0 | BLOCKED | Exact Draft PR #18 passed CI; no verified isolated hosted preview aligned to the intended release. |
 | 116 | Production verification | P0 | BLOCKED | Public site serves existing release; signed-off migration and separately approved, validated production rollout still required. |
 | 117 | Monitoring/error tracking | P1 | NOT STARTED | Pending discovery and verification |
+
+## Incremental verification — 13 December 2026
+
+Base production commit observed: `c7ce658`, Vercel Ready, public homepage, individual book, ID author page and checkout form opened. No live payment or payout initiated. Local continuation: 216/216 node tests, syntax check and production asset build passed. Seven additional IDs are scoped TESTED, giving 49 TESTED / 23 INVESTIGATING / 48−7 = 41 NOT STARTED / 4 BLOCKED = 117. The author dashboard now omits raw buyer contacts and unpaid orders; no CRM consent workflow was introduced. This is not a production acceptance sign-off.
 
 ## Evidence references and handoff
 - Public baseline `98bad5c`: IDs 1, 2, 4, 9, 79–84 checked on applicable routes. This does not certify the other 107 requirements.
