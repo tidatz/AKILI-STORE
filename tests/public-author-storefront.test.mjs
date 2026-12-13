@@ -30,7 +30,7 @@ async function fixture(run, options={}){
      if(condition?.startsWith('eq.'))values=values.filter(x=>x[field]===condition.slice(3));
      if(condition==='not.is.null')values=values.filter(x=>x[field]!=null);
    }
-   const start=Number(p.get('offset')||0),limit=Number(p.get('limit')||1000);
+   const start=Number(p.get('offset')||0),limit=Math.min(Number(p.get('limit')||1000),options.rowCap||Infinity);
    values=values.slice(start,start+limit);
    return new Response(JSON.stringify(values),{headers:{'Content-Type':'application/json'}});
  };
@@ -111,6 +111,54 @@ test('legacy detection scans beyond the first page and declines to guess across 
  },{profiles:[profile(a,'Dr Swabur'),...many,profile(b,'Dr Swabur')],books:[]});
  const tooMany=Array.from({length:2001},(_,n)=>profile('abcdefab-0000-4000-8000-'+String(n).padStart(12,'0'),'Other '+n));
  await fixture(async()=>assert.equal((await get('action=author-page&slug=coach')).status,503),{profiles:tooMany,books:[]});
+});
+test('legacy namesakes behind a smaller server row cap are rejected while canonical authors stay scoped',async()=>{
+ const ids=Array.from({length:101},(_,n)=>'00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'));
+ const cappedProfiles=ids.map((id,n)=>profile(id,n===0||n===100?'Same Name':'Other '+n));
+ const cappedBooks=[book('first-book',ids[0],'First credit'),book('last-book',ids[100],'Last credit')];
+ await fixture(async calls=>{
+   const legacy=await get('action=author-page&slug=same-name');
+   assert.equal(legacy.status,409);assert.equal(legacy.headers.get('Location'),null);
+   assert.equal((await post('action=public-author',{slug:'same-name'})).status,409);
+   assert.ok(calls.some(x=>x.table==='akili_profiles'&&x.q.offset==='100'));
+   for(const [id,slug] of [[ids[0],'first-book'],[ids[100],'last-book']]){
+     const response=await post('action=public-author',{authorId:id});
+     assert.equal(response.status,200);
+     const data=await response.json();
+     assert.equal(data.canonical_path,canonical(id));
+     assert.deepEqual(data.books.map(x=>x.slug),[slug]);
+   }
+ },{rowCap:100,profiles:cappedProfiles,books:cappedBooks});
+});
+test('legacy book credits behind a smaller server row cap cannot select the wrong author',async()=>{
+ const cappedBooks=Array.from({length:101},(_,n)=>book('book-'+String(n).padStart(3,'0'),n===100?b:a,n===0||n===100?'Shared Credit':'Other '+n));
+ await fixture(async calls=>{
+   const response=await get('action=author-page&slug=shared-credit');
+   assert.equal(response.status,409);assert.equal(response.headers.get('Location'),null);
+   assert.ok(calls.some(x=>x.table==='ebook_books'&&x.q.offset==='100'&&x.q.author_id==='not.is.null'));
+ },{rowCap:100,profiles:[profile(a,'First author'),profile(b,'Last author')],books:cappedBooks});
+});
+test('capped legacy scans accept the exact row limit only after an empty probe and reject overflow',async()=>{
+ const limited=Array.from({length:2000},(_,n)=>profile('00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'),n===0?'Only author':'Other '+n));
+ await fixture(async()=>{
+   const response=await get('action=author-page&slug=only-author');
+   assert.equal(response.status,503);assert.equal(response.headers.get('Location'),null);
+ },{rowCap:100,profiles:[...limited,profile(b,'Only author')],books:[]});
+ await fixture(async calls=>{
+   const response=await get('action=author-page&slug=only-author');
+   assert.equal(response.status,302);assert.equal(response.headers.get('Location'),canonical(limited[0].user_id));
+   assert.ok(calls.some(x=>x.table==='akili_profiles'&&x.q.offset==='2000'&&x.q.limit==='1'));
+ },{rowCap:100,profiles:limited,books:[]});
+});
+test('tiny server pages exhaust a bounded legacy scan without resolving a partial match',async()=>{
+ const limited=Array.from({length:65},(_,n)=>profile('00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'),n===0?'Only author':'Other '+n));
+ await fixture(async calls=>{
+   const response=await get('action=author-page&slug=only-author');
+   assert.equal(response.status,503);assert.equal(response.headers.get('Location'),null);
+   const pages=calls.filter(x=>x.table==='akili_profiles');
+   assert.ok(pages.length<=64,'public legacy lookups must cap database requests');
+   assert.ok(pages.every(x=>x.q.offset!==undefined));
+ },{rowCap:1,profiles:limited,books:[]});
 });
 test('author route signals transient storage backend failure without asking bots to index a failure page',()=>fixture(async()=>{
  const r=await get('action='+author(c));assert.equal(r.status,503);

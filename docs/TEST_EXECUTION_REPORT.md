@@ -1,5 +1,7 @@
 # AKILI STORE — Test execution, Phase 0 / P0
 
+**Historical report below.** For the 13 December 2026 verification of PR #18 baseline `d7261fe`, the local legacy-link patch and the reproducible CI checks, see [current verification review](VERIFICATION_REVIEW_20261213.md). The 140-test result below is not the current suite total.
+
 2026-12-09 EAT, private checkout, Node 24.22.3. No real sessions, outbound provider charges, or customer fixtures.
 
 | Command | Result |

@@ -1,5 +1,7 @@
 # AKILI STORE — Phase 0 / P0 production-readiness report
 
+**Historical 9 December snapshot.** PR #18 now exists and remains draft/unmerged. Current 13 December review evidence and outstanding release gates are recorded in [the verification review](VERIFICATION_REVIEW_20261213.md). Its decision remains **NO-GO**; passing local checks is not production acceptance. The "No GitHub write" and older suite totals below describe the original 9 December work only.
+
 **Decision: NO-GO.** Verified 2026-12-09 Tanzania time. This is not a final completion report or authorization to launch.
 
 - Scope: original IDs 1–117. Recount: 57 P0, 48 P1, 12 P2.

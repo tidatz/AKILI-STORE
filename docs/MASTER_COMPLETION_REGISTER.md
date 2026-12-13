@@ -1,6 +1,6 @@
 # AKILI STORE — Master Completion Register
 
-Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review baseline: Draft PR #18 head `1427456`; production storefront reference: `98bad5c`. `TESTED` means the scoped change or check passed in an isolated fixture or on the exact public surface explicitly named. It does not mean the whole requirement is closed. `NOT STARTED` means there is no evidence recorded in this register, not proof the feature is missing. A passing CI run is not a 117-item sign-off.
+Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub review baseline rechecked 13 December 2026: Draft PR #18 head `d7261fe`; production storefront reference: `98bad5c` (historical public inspection, not revalidated by this local review). The separate local patch and exact verification scope are in [the current review](VERIFICATION_REVIEW_20261213.md). `TESTED` means the scoped change or check passed in an isolated fixture or on the exact public surface explicitly named. It does not mean the whole requirement is closed. `NOT STARTED` means there is no evidence recorded in this register, not proof the feature is missing. A passing CI run is not a 117-item sign-off.
 
 ## Reader Storefront
 
@@ -8,7 +8,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 |---:|---|:---:|---|---|
 | 1 | Author Storefront | P0 | TESTED | Canonical ID routing and SSR • storefront suite |
 | 2 | Author ID katika viungo | P0 | TESTED | Links use stable author UUID • storefront suite |
-| 3 | Viungo vya zamani vya waandishi | P1 | INVESTIGATING | Unambiguous old links redirect; ambiguous Dr Swabur legacy slug fails closed. Canonical ID route works. |
+| 3 | Viungo vya zamani vya waandishi | P1 | INVESTIGATING | Unambiguous old links redirect; ambiguous Dr Swabur legacy slug fails closed. Local 13 December patch detects duplicate profile/book-credit matches beyond a smaller server page cap and bounds row/request work. Canonical ID route works. Historical alias mapping and hosted behavior remain open. |
 | 4 | Vitabu vya mwandishi husika pekee | P0 | TESTED | Published books bound to exact author • storefront suite |
 | 5 | Preview za vitabu | P1 | TESTED | Book-workflow fixture covers PDF sample access; hosted reading and on-device behavior remain open. |
 | 6 | Search, categories, filters na sorting | P1 | NOT STARTED | Pending discovery and verification |
@@ -81,7 +81,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 48 | Commission ya 10% inayokosekana | P0 | TESTED | Observed one historical attributed sale with no affiliate credit; local migration fixes newly finalized sales only. No backfill. |
 | 49 | Author 90% / affiliate 10% | P0 | TESTED | Fixed 90/10 confirmed on isolated DB for attribution snapshots at 0%, 10% and 20%; campaign UI/API no longer advertise a variable rate. |
 | 50 | Author 100% bila affiliate | P0 | TESTED | Isolated SQL settlement gives author 100% when there is no attribution. |
-| 51 | Production DB migration | P0 | BLOCKED | Guarded System A migration passed against schema-only verification; isolated hosted preview and separate production migration approval remain. |
+| 51 | Production DB migration | P0 | BLOCKED | Historical guarded System A run used an external schema-only baseline. The 13 December independent review cannot reproduce that test from tracked SQL: the historical function does not match the migration fingerprint. A reviewed baseline fixture, full migration rehearsal, isolated hosted preview and separate production migration approval remain. No guard was bypassed. |
 | 52 | Affiliate attribution | P0 | TESTED | Link attribution, old click compatibility, and self-referral rejection passed mocked API regressions; end-to-end provider workflow unverified. |
 | 53 | Duplicate commissions | P0 | TESTED | Repeated settlement produced no second ledger entries in isolated DB. Concurrent provider delivery remains unverified. |
 | 54 | Campaign management | P1 | NOT STARTED | Pending discovery and verification |
@@ -170,7 +170,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub-first review bas
 | 107 | Author permission tests | P0 | TESTED | Reader/non-owner denied before signing/upload/inspect; owner valid replacement passes in fixtures |
 | 108 | Affiliate integration tests | P0 | NOT STARTED | Pending discovery and verification |
 | 109 | Withdrawal integration tests | P0 | INVESTIGATING | Isolated threshold, fee, grants and reservation pass; external payouts and definitive-failure recovery remain open. |
-| 110 | Database migrations | P0 | INVESTIGATING | One forward migration tested on PGlite only; full migration chain not checked |
+| 110 | Database migrations | P0 | INVESTIGATING | Four separate PGlite fixtures reverified 13 December: historical payment settlement, withdrawal minimum, atomic admin adjustment and idempotent reservation. They are not the full migration chain or fixed System A validation. |
 | 111 | Review PR #17 | P0 | TESTED | PR #17 one-line normalization reviewed; tested stable ID and legacy cases instead |
 | 112 | Review full-system audit branch | P0 | TESTED | Exact GitHub comparison against draft baseline ee9d243: 0 audit-branch-only commits/files; merge base dcff480. No cherry-pick necessary. Current draft regressions cover affected book-editor and marketplace code; hosted acceptance is separate. |
 | 113 | E2E checkout | P0 | INVESTIGATING | One isolated API test connects checkout, invalid signature, pending verification, replay, and buyer library. Real Snippe-to-library remains unverified. |
