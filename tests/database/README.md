@@ -9,30 +9,32 @@ npm ci --prefix tests/database --ignore-scripts --no-audit --no-fund
 npm test --prefix tests/database
 ```
 
-The runner executes the existing payment settlement, withdrawal minimum, admin
-author balance and idempotent withdrawal reservation fixtures. A failing or
-timed-out fixture fails the command and CI. This is four scoped fixtures, not a
+The CI runner executes four existing fixtures: historical payment settlement,
+withdrawal minimum, admin author balance and idempotent withdrawal reservation.
+A failure or timeout fails the command and CI. These are scoped fixtures, not a
 full-schema migration rehearsal or concurrent hosted-database acceptance.
 
-## Fixed System A settlement remains a separate gate
+## Fixed System A settlement is verified separately
 
 `affiliate-system-a.mjs` requires a reviewed schema-only baseline file for the
-existing settlement function and grants. That baseline is not checked in. The
-checked-in historical settlement SQL does not match the fingerprint required by
-`20261209074500_system_a_fixed_affiliate_settlement.sql`. Do not disable, change
-or bypass the guard to make this test pass. This fixture is not represented by
-the four passing checks above.
+existing settlement function and its grants. On 13 December 2026, the exact
+baseline was obtained through a read-only inspection of the database identified
+by AKILI STORE public configuration. Its fingerprint matched the guarded
+migration and the separate fixed-System-A fixture passed locally.
 
-In particular, `payment-settlement.mjs` exercises the historical variable-rate
-settlement function with a 10% example. Passing it does not prove that old 0% or
-20% attribution snapshots are converted to the fixed System A allocation.
+That database definition is kept outside this public repository. Automated
+approval review rejected exporting it to GitHub as private internal database
+content. Do not repackage or indirectly publish it. The four public CI checks do
+not include the private-baseline check, and their success alone does not prove
+fixed System A. The historical settlement fixture tests a 10% example of the
+older variable-rate implementation, not old 0%/20% attribution snapshots.
 
-After obtaining the exact reviewed, data-free baseline, the separate command is:
+An operator with authorized access to a reviewed private baseline can run:
 
 ```sh
 PGLITE_MODULE=/absolute/path/to/pglite/dist/index.js node tests/database/affiliate-system-a.mjs /absolute/path/to/reviewed-baseline.sql
 ```
 
-Full migration order, actual Auth/PostgREST/storage behavior, separate-connection
-concurrency, rollback/restore and merchant-provider evidence still require their
-own validation before release.
+No migration guard was bypassed or weakened. Full migration order, actual
+Auth/PostgREST/storage behavior, separate-connection concurrency, rollback/restore
+and merchant-provider evidence still require their own validation before release.

@@ -2,6 +2,18 @@
 
 Date: **13 December 2026, Africa/Dar es Salaam**.
 
+## Follow-up after owner release instruction
+
+The initial missing-System-A-baseline blocker recorded below was resolved by a
+read-only lookup of the database identified by AKILI STORE public configuration.
+The retrieved function body matches `8c8a1210e1d6e28252807f9b5fb9c899` and its grants
+are server-only. The fifth SQL check passed locally. Automated approval review
+rejected publishing that private database definition to the public repository;
+it is kept outside the repository and public CI still runs four fixtures. The
+missing-baseline statements below describe the original review snapshot.
+No hosted migration was applied. Hosting access and full integration acceptance
+remain unresolved; see the PR discussion for exact published commit and CI status.
+
 ## Decision
 
 **Local correction package: ready for repository review. Production: NO-GO.**

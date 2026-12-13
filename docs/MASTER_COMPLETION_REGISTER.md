@@ -81,7 +81,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub review baseline 
 | 48 | Commission ya 10% inayokosekana | P0 | TESTED | Observed one historical attributed sale with no affiliate credit; local migration fixes newly finalized sales only. No backfill. |
 | 49 | Author 90% / affiliate 10% | P0 | TESTED | Fixed 90/10 confirmed on isolated DB for attribution snapshots at 0%, 10% and 20%; campaign UI/API no longer advertise a variable rate. |
 | 50 | Author 100% bila affiliate | P0 | TESTED | Isolated SQL settlement gives author 100% when there is no attribution. |
-| 51 | Production DB migration | P0 | BLOCKED | Historical guarded System A run used an external schema-only baseline. The 13 December independent review cannot reproduce that test from tracked SQL: the historical function does not match the migration fingerprint. A reviewed baseline fixture, full migration rehearsal, isolated hosted preview and separate production migration approval remain. No guard was bypassed. |
+| 51 | Production DB migration | P0 | BLOCKED | The matching baseline was retrieved read-only on 13 December and fixed System A passed locally. Automated approval review prevents exporting the private definition into this public repository; CI still runs four public fixtures. Full ordered migration rehearsal and release coordination remain before production application. No guard was bypassed. |
 | 52 | Affiliate attribution | P0 | TESTED | Link attribution, old click compatibility, and self-referral rejection passed mocked API regressions; end-to-end provider workflow unverified. |
 | 53 | Duplicate commissions | P0 | TESTED | Repeated settlement produced no second ledger entries in isolated DB. Concurrent provider delivery remains unverified. |
 | 54 | Campaign management | P1 | NOT STARTED | Pending discovery and verification |
@@ -170,7 +170,7 @@ Scope: original IDs 1–117 (**57 P0 / 48 P1 / 12 P2**). GitHub review baseline 
 | 107 | Author permission tests | P0 | TESTED | Reader/non-owner denied before signing/upload/inspect; owner valid replacement passes in fixtures |
 | 108 | Affiliate integration tests | P0 | NOT STARTED | Pending discovery and verification |
 | 109 | Withdrawal integration tests | P0 | INVESTIGATING | Isolated threshold, fee, grants and reservation pass; external payouts and definitive-failure recovery remain open. |
-| 110 | Database migrations | P0 | INVESTIGATING | Four separate PGlite fixtures reverified 13 December: historical payment settlement, withdrawal minimum, atomic admin adjustment and idempotent reservation. They are not the full migration chain or fixed System A validation. |
+| 110 | Database migrations | P0 | INVESTIGATING | Five separate PGlite fixtures verified 13 December: historical settlement, withdrawal minimum, atomic admin adjustment, idempotent reservation and guarded fixed System A. These are not the full migration chain. |
 | 111 | Review PR #17 | P0 | TESTED | PR #17 one-line normalization reviewed; tested stable ID and legacy cases instead |
 | 112 | Review full-system audit branch | P0 | TESTED | Exact GitHub comparison against draft baseline ee9d243: 0 audit-branch-only commits/files; merge base dcff480. No cherry-pick necessary. Current draft regressions cover affected book-editor and marketplace code; hosted acceptance is separate. |
 | 113 | E2E checkout | P0 | INVESTIGATING | One isolated API test connects checkout, invalid signature, pending verification, replay, and buyer library. Real Snippe-to-library remains unverified. |
