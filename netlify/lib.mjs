@@ -111,17 +111,42 @@ export async function generateAccess(orderId) {
     expires_at:new Date(Date.now()+30*24*60*60*1000).toISOString()});
   return token;
 }
+async function guestEmailReaderLink(order,origin){
+  const secret=process.env.GUEST_READER_EMAIL_SECRET;
+  if(order.user_id||order.verification_test||!isUuid(order.id)||!secret||!(/^[0-9a-f]{64}$/i.test(secret)))return null;
+  const paidAt=Date.parse(order.paid_at);
+  const expiresAt=paidAt+30*24*60*60*1000;
+  if(!Number.isFinite(expiresAt)||expiresAt<=Date.now())return null;
+  // Stable on payment retry so the same email idempotency key keeps the same body.
+  // Only the hash is stored; the URL fragment is not sent in the reader HTTP request.
+  const token=crypto.createHmac('sha256',Buffer.from(secret,'hex')).update('akili:guest-email:v1:'+order.id).digest('hex');
+  const hash=sha(token);
+  await supa('/rest/v1/ebook_access_tokens',{method:'POST',body:{order_id:order.id,token_hash:hash,
+    expires_at:new Date(expiresAt).toISOString()},headers:{Prefer:'resolution=ignore-duplicates'}});
+  const persisted=await one('ebook_access_tokens',eq('token_hash',hash),'order_id,expires_at,revoked_at');
+  if(persisted?.order_id!==order.id||persisted.revoked_at||!(Date.parse(persisted.expires_at)>Date.now()))return null;
+  return new URL('/reader.html#token='+token,origin).href;
+}
 export async function emailAccess(order,force=false) {
-  if(!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM||!process.env.SITE_URL) return false;
+  if(order?.status!=='paid'||!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM||!process.env.SITE_URL) return false;
   if(order.email_sent_at&&!force) return true;
   const book=await one('ebook_books',eq('id',order.book_id),'title');
   if(!book) throw new HttpError(404,'Kitabu hakipo.');
-  const link=process.env.SITE_URL.replace(/\/$/,'')+'/my-library';
+  let site;
+  try {
+    site=new URL(process.env.SITE_URL);
+    if(site.protocol!=='https:'||site.username||site.password||site.pathname!=='/'||site.search||site.hash)throw Error('Invalid origin');
+  }catch{throw new HttpError(503,'Anwani rasmi ya duka si sahihi.');}
+  const reader=await guestEmailReaderLink(order,site.origin);
+  const library=site.origin+'/my-library';
+  const text=reader
+    ? 'Malipo yako yamethibitishwa.\n\nSoma kitabu chako bila akaunti: '+reader+'\nKiungo ni cha binafsi na kinaisha siku 30 baada ya malipo. Kikimalizika, ingia kwa email hii: '+library+'\n\nAKILI STORE'
+    : 'Malipo yako yamethibitishwa. Kitabu: '+book.title+'\n\nFungua maktaba yako: '+library+'\nIngia au jisajili kwa email hii ili kusoma kitabu chako.\n\nAKILI STORE';
   const response=await fetch('https://api.resend.com/emails',{method:'POST',
     signal:AbortSignal.timeout(12000),
     headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':force?'access-resend/'+order.id+'/'+randomToken().slice(0,12):'access/'+order.id},
     body:JSON.stringify({from:process.env.EMAIL_FROM,to:[order.customer_email],
-      subject:'Kitabu chako — AKILI STORE',text:'Malipo yako yamethibitishwa. Kitabu: '+book.title+'\n\nFungua maktaba yako: '+link+'\nIngia au jisajili kwa email hii ili kusoma kitabu chako.\n\nAKILI STORE'})});
+      subject:'Kitabu chako — AKILI STORE',text})});
   if(!response.ok) {console.error('Email provider failed',response.status);return false;}
   await patch('ebook_orders',eq('id',order.id),{email_sent_at:new Date().toISOString()});
   return true;

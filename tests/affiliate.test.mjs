@@ -49,17 +49,36 @@ test('public affiliate link creates a hashed click token without exposing its st
  assert.equal(JSON.parse(click.opts.body).commission_percent_of_platform,10);
 }));
 
-test('admin can configure a product commission as a percentage of actual book sale',async()=>withMock(async()=>{
- const r=await request('market-admin-affiliate-product-rule',{product_id:bookId,commission_percent_of_platform:25,active:true},'admin-token');
- assert.equal(r.status,200);const result=await r.json();assert.equal(result.saved,true);
+test('admin can configure a product rule but each new sale uses the fixed 10% rate',async()=>withMock(async calls=>{
+ const r=await request('market-admin-affiliate-product-rule',{product_id:bookId,active:false},'admin-token');
+ assert.equal(r.status,200);assert.equal((await r.json()).saved,true);
+ const write=calls.find(c=>c.path==='/rest/v1/akili_affiliate_product_rules'&&c.opts.method==='POST');
+ assert.equal(JSON.parse(write.opts.body).commission_percent_of_platform,10);
+ assert.equal(JSON.parse(write.opts.body).active,false);
 }, {}, true));
 
-test('admin commission percentage above 100 is rejected',async()=>withMock(async()=>{
- const r=await request('market-admin-affiliate-product-rule',{product_id:bookId,commission_percent_of_platform:101},'admin-token');
- assert.equal(r.status,400);
+test('admin endpoints reject conflicting new rates without changing any settings',async()=>withMock(async calls=>{
+ for(const [action,body] of [
+  ['market-admin-affiliate-product-rule',{product_id:bookId,commission_percent_of_platform:25}],
+  ['market-admin-affiliate-campaign',{name:'Test campaign',commission_percent_of_platform:101}],
+  ['market-admin-affiliate-campaign-rate',{id:bookId,commission_percent_of_platform:0}]
+ ]){
+  const r=await request(action,body,'admin-token');
+  assert.equal(r.status,400);
+ }
+ assert.equal(calls.some(c=>['POST','PATCH'].includes(c.opts.method)&&c.path.startsWith('/rest/v1/akili_affiliate_')),false);
 }, {}, true));
 
-test('campaign attribution rate is snapshotted and self-referral is rejected',async()=>withMock(async()=>{
+test('legacy clicks preserve valid attribution but snapshot the fixed 10% for a new order',async()=>withMock(async calls=>{
+ const outcome=await attachAffiliateOrder({id:orderId,user_id:null,customer_email:'buyer@example.invalid'},'a'.repeat(64),bookId);
+ assert.equal(outcome.attributed,true);
+ const write=calls.find(c=>c.path==='/rest/v1/akili_order_attributions'&&c.opts.method==='POST');
+ assert.equal(JSON.parse(write.opts.body).commission_percent_of_platform,10);
+},{
+ '/rest/v1/akili_affiliate_clicks':()=>[{id:orderId,affiliate_id:affiliateId,campaign_id:null,product_id:bookId,commission_percent_of_platform:0,expires_at:'2099-01-01T00:00:00Z'}]
+}));
+
+test('self-referral from a historical campaign click is rejected',async()=>withMock(async()=>{
  const token='a'.repeat(64);
  await assert.rejects(()=>attachAffiliateOrder({id:orderId,user_id:uid,customer_email:'qa@example.invalid'},token,bookId),/Self-referral hairuhusiwi/);
 },{

@@ -11,7 +11,7 @@ const required={SUPABASE_URL:'https://mock.supabase.co',SUPABASE_SERVICE_ROLE_KE
   SNIPPE_API_KEY:'unit-test-only',SNIPPE_WEBHOOK_SECRET:'unit-test-only',
   SITE_URL:'https://test-ebook.vercel.app'};
 
-function fixture(amount=25000,{owner=true,verified=true,active=true}={}) {
+function fixture(amount=25000,{owner=true,verified=true,active=true,providerStatus='completed'}={}) {
   const calls={provider:0,applied:0,others:0};
   let order={id:orderId,user_id:userId,status:'pending',amount_tzs:25000,checkout_secret_hash:
     'ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb'};
@@ -26,7 +26,7 @@ function fixture(amount=25000,{owner=true,verified=true,active=true}={}) {
     if(path==='/rest/v1/ebook_admins')return reply([]);
     if(new URL(url).hostname==='api.snippe.sh'){
       calls.provider++;
-      return reply({status:'success',data:{reference:'ref_mock',status:'completed',
+      return reply({status:'success',data:{reference:'ref_mock',status:providerStatus,
         amount:{value:amount,currency:'TZS'},metadata:{order_id:orderId}}});
     }
     if(path.includes('/rest/v1/ebook_orders')) {
@@ -42,7 +42,9 @@ function fixture(amount=25000,{owner=true,verified=true,active=true}={}) {
     }
     if(path.includes('/rest/v1/rpc/ebook_apply_payment_event')) {
       calls.applied++;
-      order.status='paid'; payment.status='completed';
+      const body=JSON.parse(opts.body);
+      assert.equal(body.p_status,providerStatus);
+      order.status=({completed:'paid',expired:'expired',failed:'failed',voided:'failed'})[body.p_status]; payment.status=body.p_status;
       return reply(true);
     }
     calls.others++;throw Error('Unknown endpoint '+path);
@@ -123,4 +125,15 @@ test('anonymous order history requests remain forbidden',async()=>{
   await withFixture(f,async()=>{
     assert.equal((await statusRequest(null)).statusCode,403);assert.equal(f.calls.provider,0);
   });
+});
+
+test('verified expired, failed and voided provider responses become terminal without a success receipt',async()=>{
+ for(const [providerStatus,status] of [['expired','expired'],['failed','failed'],['voided','failed']]){
+   await withFixture(fixture(25000,{providerStatus}),async f=>{
+     const first=await statusRequest();assert.equal(first.statusCode,200);
+     assert.equal(JSON.parse(first.body).status,status);assert.equal(f.calls.others,0);
+     const second=await statusRequest();assert.equal(JSON.parse(second.body).status,status);
+     assert.equal(f.calls.applied,1);assert.equal(f.calls.provider,1);
+   });
+ }
 });

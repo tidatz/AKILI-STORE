@@ -15,15 +15,20 @@ const profileFields='user_id,display_name,bio,role,status,deleted_at';
 const bookFields='id,author_id,slug,title,subtitle,description,price_tzs,cover_path,author_name,category,language,page_count,preview_path,status';
 
 async function legacyCandidates(table,fields,order,filter=''){
- const batch=250,total=2000,result=[];
- // Cap work on an old slug without selecting an arbitrary first-page match.
- for(let offset=0;offset<=total;offset+=batch){
-   const group=await rows(table,'select='+fields+'&order='+order+'&limit='+batch+'&offset='+offset+filter);
-   if(group.length&&offset===total)throw new HttpError(503,'Kiungo cha zamani hakijathibitishwa. Fungua jina la mwandishi kutoka ukurasa wa kitabu chake.');
+ const batch=250,total=2000,maxPages=64,result=[];
+ const incomplete=()=>new HttpError(503,'Kiungo cha zamani hakijathibitishwa. Fungua jina la mwandishi kutoka ukurasa wa kitabu chake.');
+ let offset=0;
+ // PostgREST can cap a response below the requested size. Only an empty page
+ // proves completion; both row and request budgets fail closed on partial scans.
+ for(let page=0;page<maxPages;page++){
+   const limit=Math.min(batch,total-offset+1);
+   const group=await rows(table,'select='+fields+'&order='+order+'&limit='+limit+'&offset='+offset+filter);
+   if(!Array.isArray(group)||group.length>limit||offset+group.length>total)throw incomplete();
+   if(!group.length)return result;
    result.push(...group);
-   if(group.length<batch)break;
+   offset+=group.length;
  }
- return result;
+ throw incomplete();
 }
 
 async function legacyAuthorId(slug){

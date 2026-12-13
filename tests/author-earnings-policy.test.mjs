@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 const migration = await readFile(new URL('../supabase/author_full_earnings.sql', import.meta.url), 'utf8');
+const withdrawalMigration = await readFile(new URL('../supabase/migrations/20261208214240_author_withdrawal_minimum.sql', import.meta.url), 'utf8');
 const api = await readFile(new URL('../netlify/marketplace.mjs', import.meta.url), 'utf8');
 const ui = await readFile(new URL('../public/market.js', import.meta.url), 'utf8');
 
@@ -15,11 +16,12 @@ test('unattributed book payments credit 100% while affiliate sales split the act
   assert.match(api, /account=in\.\(author,author_adjustment,author_reversal\)/);
 });
 
-test('authors have one fixed TSh 2,000 withdrawal fee and no higher minimum', () => {
-  assert.match(migration, /minimum := 2001;\s*fee := 2000;/i);
-  assert.match(api, /withdrawal_min_tzs:2001,withdrawal_fee_tzs:2000/);
-  assert.match(ui, /Ada ni TSh 2,000 tu kwa ombi/);
-  assert.match(ui, /min="2001"/);
+test('author withdrawal uses the approved TSh 10,000 minimum and preserves the included TSh 2,000 fee', () => {
+  assert.match(withdrawalMigration, /'minimum := 2001;','minimum := 10000;'/);
+  assert.match(migration, /fee := 2000;/i);
+  assert.match(api, /AUTHOR_WITHDRAWAL_MIN_TZS=10000, AUTHOR_WITHDRAWAL_FEE_TZS=2000/);
+  assert.match(ui, /imejumuishwa kwenye kiasi unachoomba/);
+  assert.match(ui, /min="\$\{minimum\}"/);
 });
 
 test('author dashboard clearly labels 100% sale earnings', () => {

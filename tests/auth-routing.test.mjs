@@ -34,3 +34,10 @@ test('an email confirmation opened in another tab restores and consumes the save
  assert.equal((await callback()).next,path);assert.equal(stored.has('local:akili-return'),false);assert.equal((await callback()).next,null);
  stored.set('local:akili-return',JSON.stringify({path,at:Date.now()-90000000}));assert.equal((await callback()).next,null);
 }));
+
+test('email confirmation in a fresh tab restores a pending author invitation exactly once',async()=>fixture(async({stored})=>{
+ const invite='/invite?token='+'e'.repeat(64);
+ stored.set('local:akili-return',JSON.stringify({path:invite,at:Date.now()}));
+ assert.equal((await callback()).next,invite);
+ assert.equal((await callback()).next,null);
+}));

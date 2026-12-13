@@ -1,0 +1,10 @@
+# AKILI STORE — known limitations
+
+- Draft PR #18 exists on `review/abos-p0-20261209` and is open/unmerged. Its verified baseline is `d7261fe2a1620780faefda61f9deea73d976b544`; automatic Vercel deployment is disabled for this branch. A release-aligned isolated hosted preview and production rollout are still unverified. The 13 December local review patch is not a GitHub or production change; see [current verification review](VERIFICATION_REVIEW_20261213.md).
+- Production database inspection was read-only and scoped to catalog metadata, selected flags and aggregate counts. Full migration inventory and restoration evidence are unavailable.
+- Author legacy aliases resolve only from current profile names or published credits. Out-of-catalog old names may need a durable alias table; ambiguous aliases require an owner-reviewed mapping. Documented catalog caps remain.
+- The local legacy-link patch checks smaller returned page sizes without choosing an incomplete first-page match, and fails closed when its row/request budget is exhausted. These synthetic results do not establish the actual hosted database page cap or production impact.
+- Buying grants protected read access; an original raw PDF is intentionally not exposed. Owner choice between original/latest/both remains unresolved, as does protected-download product behavior; no files or entitlements were removed.
+- Payment recovery is bounded to the same order and key; cross-tab/restarted attempts and recovery without a known reference still need additional design and verification.
+- Automated author/affiliate payouts, hosted webhook delivery, concurrency, merchant-specific provider capabilities, full ledger/withdrawal state-machine settlement and marketing controls have not been verified. Growth items remain open per the master register.
+- Four reproducible SQL fixtures run in public CI. The separate fixed-System-A fixture passed locally on 13 December against the exact reviewed baseline retrieved read-only. That private database definition remains outside the public repository following automated approval review. Full migration-chain and hosted/database concurrency evidence remains open.

@@ -71,3 +71,28 @@ test('temporary database outages serve a branded retry page without caching an e
    const html=await r.text();assert.ok(html.includes('id="app"'));assert.ok(html.includes('AKILI STORE'));assert.equal(html.includes('temporary database outage'),false);
  }
 }));
+
+function assertPageMetadata(html,{title,description,path}){
+ assert.ok(html.includes('<title>'+title+' | AKILI STORE</title>'));
+ assert.ok(html.includes('<meta name="description" content="'+description+'">'));
+ assert.ok(html.includes('<meta property="og:description" content="'+description+'">'));
+ assert.ok(html.includes('<link rel="canonical" href="https://store.test'+path+'">'));
+ assert.equal((html.match(/<meta name="description"/g)||[]).length,1);
+}
+test('book metadata prefers its own description, then subtitle, then storefront fallback',async()=>{
+ for(const [description,subtitle,expected] of [['Maelezo  ya & kitabu','Si chaguo la kwanza','Maelezo ya &amp; kitabu'],['','Maelezo mafupi','Maelezo mafupi'],['','','Nunua na soma kitabu kwenye AKILI STORE.']]){
+  await fixture(async()=>{
+   const r=await request('book-page&slug=kitabu');assert.equal(r.status,200);
+   assertPageMetadata(await r.text(),{title:'Kitabu QA',description:expected,path:'/book/kitabu'});
+  },{books:[{slug:'kitabu',title:'Kitabu QA',description,subtitle,price_tzs:500}]});
+ }
+});
+test('canonical author metadata uses an escaped public bio or a safe author-specific fallback',async()=>{
+ const authorId='00000000-0000-4000-8000-000000000001';
+ for(const [bio,description] of [['Mwandishi  wa & biashara','Mwandishi wa &amp; biashara'],['','Gundua vitabu vya Mwandishi QA kwenye AKILI STORE.']]){
+  await fixture(async()=>{
+   const r=await request('author-page&authorId='+authorId);assert.equal(r.status,200);
+   assertPageMetadata(await r.text(),{title:'Mwandishi QA',description,path:'/authors/id/'+authorId});
+  },{books:[],profiles:[{user_id:authorId,display_name:'Mwandishi QA',bio,status:'active',role:'author'}]});
+ }
+});

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+if(!process.env.PGLITE_MODULE)throw Error('Set PGLITE_MODULE to a local PGlite dist/index.js.');
+const {PGlite}=await import(process.env.PGLITE_MODULE);
+const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
+const migration=await read('supabase/migrations/20261209222000_atomic_author_balance_adjustment.sql');
+const withdrawal='create or replace function public.akili_request_withdrawal'+(await read('supabase/author_full_earnings.sql')).split('create or replace function public.akili_request_withdrawal')[1].split('revoke all on function public.ebook_apply_payment_event')[0];
+const minimum=await read('supabase/migrations/20261208214240_author_withdrawal_minimum.sql');
+const author='11111111-1111-4111-8111-111111111111',admin='22222222-2222-4222-8222-222222222222',other='33333333-3333-4333-8333-333333333333';
+const id=i=>'44444444-4444-4444-8444-'+String(i).padStart(12,'0');
+const reason='Isolated reconciliation';
+const db=new PGlite();
+const query=(q,p)=>db.query(q,p);
+const adjust=async(expected,target,op,actor=admin,why=reason)=>(await query('select public.akili_adjust_author_balance($1,$2,$3,$4,$5,$6) result',[actor,author,expected,target,why,id(op)])).rows[0].result;
+const counts=async()=>(await query("select (select count(*)::int from akili_ledger where order_id is null) adjustments,(select count(*)::int from akili_audit_logs) audits,(select count(*)::int from akili_notifications) notices")).rows[0];
+try{
+ await db.exec(`
+ create role anon; create role authenticated; create role service_role;
+ create table ebook_admins(user_id uuid primary key);
+ create table akili_profiles(user_id uuid primary key, status text, role text, deleted_at timestamptz);
+ create table akili_affiliates(id uuid, user_id uuid, status text);
+ create table ebook_site_settings(id int,withdrawal_min_tzs int,withdrawal_fee_tzs int);
+ create table ebook_orders(id uuid primary key);
+ create table akili_ledger(id uuid primary key default gen_random_uuid(),order_id uuid not null references ebook_orders(id),
+   author_id uuid, affiliate_id uuid, account text not null check(account in ('author','author_adjustment','author_reversal','affiliate')),
+   amount_tzs int not null check(amount_tzs>=0),unique(order_id,account));
+ create table akili_withdrawals(id uuid default gen_random_uuid(),user_id uuid,amount_tzs int,fee_tzs int,phone text,status text default 'pending');
+ create table akili_audit_logs(id uuid primary key, actor_id uuid, action text not null,target_id text,details jsonb not null);
+ create table akili_notifications(user_id uuid,title text,body text,href text);
+ grant all on all tables in schema public to service_role;
+ `);
+ await db.exec(withdrawal);
+ await db.exec('revoke all on function public.akili_request_withdrawal(uuid,integer,text) from public,anon,authenticated;grant execute on function public.akili_request_withdrawal(uuid,integer,text) to service_role;');
+ await db.exec(minimum);
+ await db.exec(migration);
+ await query("insert into akili_profiles values ($1,'active','author',null),($2,'active','reader',null),($3,'active','reader',null)",[author,admin,other]);
+ await query('insert into ebook_admins values ($1)',[admin]);
+ await query('insert into ebook_orders values ($1)',[id(100)]);
+ await query("insert into akili_ledger(order_id,author_id,account,amount_tzs) values($1,$2,'author',20000)",[id(100),author]);
+ await db.exec('insert into ebook_site_settings values(1,7000,1500)');
+ const sig='public.akili_adjust_author_balance(uuid,uuid,bigint,integer,text,uuid)';
+ const grants=await query("select has_function_privilege('anon',$1,'execute') anon,has_function_privilege('authenticated',$1,'execute') auth,has_function_privilege('service_role',$1,'execute') service",[sig]);
+ assert.deepEqual(grants.rows,[{anon:false,auth:false,service:true}]);
+ await db.exec('set role service_role');
+ assert.deepEqual(await adjust(20000,35000,1,other),{error:'forbidden'});
+ assert.deepEqual(await counts(),{adjustments:0,audits:0,notices:0});
+ const add={saved:true,balance:35000,delta:15000,unchanged:false};
+ assert.deepEqual(await adjust(20000,35000,1),add);
+ assert.deepEqual(await adjust(20000,35000,1),add);
+ assert.deepEqual(await adjust(20000,36000,1),{error:'stale'});
+ assert.deepEqual(await adjust(20000,36000,2),{error:'stale'});
+ await query('select public.akili_request_withdrawal($1,20000,$2)',[author,'255712345678']);
+ assert.deepEqual(await adjust(35000,19999,3),{error:'reserved'});
+ assert.deepEqual(await adjust(35000,20001,4),{saved:true,balance:20001,delta:-14999,unchanged:false});
+ assert.deepEqual(await adjust(20001,20001,5),{saved:true,balance:20001,delta:0,unchanged:true});
+ assert.deepEqual(await counts(),{adjustments:2,audits:3,notices:2});
+ await assert.rejects(()=>query('select public.akili_request_withdrawal($1,10000,$2)',[author,'255712345678']),/insufficient balance/);
+ await assert.rejects(()=>query("insert into akili_ledger(author_id,account,amount_tzs) values($1,'author',100)",[author]),/akili_ledger_order_or_manual_author_adjustment/);
+ await db.exec("reset role; alter table akili_audit_logs add check ((details->>'reason')<>'Reject this audit');set role service_role");
+ await assert.rejects(()=>adjust(20001,21000,6,admin,'Reject this audit'),/violates check constraint/);
+ assert.deepEqual(await counts(),{adjustments:2,audits:3,notices:2},'audit rejection rolls back ledger and inbox writes');
+ console.log('PASS: admin grants, stale/replayed writes, reserve boundary, order constraint, atomic audit rollback');
+}finally{await db.close();}

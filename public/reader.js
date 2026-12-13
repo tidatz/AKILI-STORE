@@ -1,7 +1,7 @@
 import {api,session} from './auth.js';
 import {shareBook} from './share.js';
 const $=s=>document.querySelector(s);
-const token=new URLSearchParams(location.search).get('token');
+const token=new URLSearchParams(location.hash.slice(1)).get('token')||new URLSearchParams(location.search).get('token');
 const bookId=new URLSearchParams(location.search).get('book');
 const message=s=>{$('#reader-message').textContent=s;$('#reader-message').hidden=false};
 const request=async purpose=>{

@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": { "deploymentEnabled": { "review/abos-p0-20261209": false } },
   "framework": null,
   "outputDirectory": "dist",
   "rewrites": [
