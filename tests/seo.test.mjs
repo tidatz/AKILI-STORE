@@ -96,3 +96,13 @@ test('canonical author metadata uses an escaped public bio or a safe author-spec
   },{books:[],profiles:[{user_id:authorId,display_name:'Mwandishi QA',bio,status:'active',role:'author'}]});
  }
 });
+
+test('affiliate dashboard can be loaded directly without public indexing or caching',async()=>{
+ const config=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
+ assert.equal(config.rewrites.find(x=>x.source==='/affiliate-dashboard')?.destination,'/app-shell.html');
+ const headers=config.headers.find(x=>x.source==='/affiliate-dashboard').headers;
+ assert.ok(headers.some(h=>h.key==='Cache-Control'&&h.value==='no-store'));
+ assert.ok(headers.some(h=>h.key==='X-Robots-Tag'&&h.value.includes('noindex')));
+ const robots=await readFile(new URL('../public/robots.txt',import.meta.url),'utf8');
+ assert.match(robots,/Disallow: \/affiliate-dashboard/);
+});

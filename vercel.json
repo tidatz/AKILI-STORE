@@ -1,6 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "git": { "deploymentEnabled": { "review/abos-p0-20261209": false } },
+  "git": {
+    "deploymentEnabled": {
+      "review/abos-p0-20261209": false
+    }
+  },
   "framework": null,
   "outputDirectory": "dist",
   "rewrites": [
@@ -118,6 +122,10 @@
     },
     {
       "source": "/join-author",
+      "destination": "/app-shell.html"
+    },
+    {
+      "source": "/affiliate-dashboard",
       "destination": "/app-shell.html"
     }
   ],
@@ -427,6 +435,19 @@
     },
     {
       "source": "/search",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/affiliate-dashboard",
       "headers": [
         {
           "key": "X-Robots-Tag",

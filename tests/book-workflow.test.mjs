@@ -202,3 +202,18 @@ test('an expired guest reading link signs no file and sends no notification',asy
  const r=await req('access',{token:'a'.repeat(64),purpose:'read'},{authenticated:false});
  assert.equal(r.status,403);assert.deepEqual([d.signed,d.writes,d.external,d.notifications],[[],[],[],[]]);
 },{book:{...published,status:'archived'},guestExpires:new Date(Date.now()-3600000).toISOString()}));
+
+test('published cover replacement keeps the PDF, price, route and prior snapshot',async()=>fixture(async d=>{
+ const r=await req('market-upload',{bookId:id,kind:'cover',mime:'image/png',size:png.length});assert.equal(r.status,200);
+ const {path}=await r.json();d.objects.set('ebook-assets/'+path,png);
+ const complete=await req('market-complete-upload',{bookId:id,kind:'cover',path});assert.equal(complete.status,200,await complete.clone().text());
+ assert.equal(d.current().cover_path,path);assert.equal(d.current().pdf_path,published.pdf_path);
+ assert.equal(d.current().price_tzs,published.price_tzs);assert.equal(d.current().slug,published.slug);assert.equal(d.current().status,'published');
+ assert.equal(d.versions[0].snapshot.cover_path,published.cover_path);
+},{book:published}));
+
+test('published price and description updates preserve public slug and version snapshot',async()=>fixture(async d=>{
+ const r=await req('market-save-book',{id,title:published.title,price_tzs:7500,description:'Maelezo mapya'});
+ assert.equal(r.status,200,await r.clone().text());assert.equal(d.current().price_tzs,7500);assert.equal(d.current().description,'Maelezo mapya');
+ assert.equal(d.current().slug,published.slug);assert.equal(d.current().status,'published');assert.equal(d.versions[0].snapshot.price_tzs,published.price_tzs);
+},{book:published}));

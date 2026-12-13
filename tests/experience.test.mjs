@@ -302,3 +302,125 @@ test('admin balance rejects invalid, non-admin and stale submissions without a d
   assert.equal(calls.some(c=>c.path==='/rest/v1/akili_ledger'),false);
  },{admin:true,overrides:{'/rest/v1/rpc/akili_adjust_author_balance':()=>({error})}});
 });
+
+test('admin can restrict and reactivate another user, but reader cannot, and actor is verified',async()=>{
+ for(const admin of [false,true])await fixture(async calls=>{
+  for(const operation of ['restricted','active']){
+   const r=await req('market-admin-account',{userId:other,operation,actor:other});
+   assert.equal(r.status,admin?200:403);
+  }
+  const writes=calls.filter(c=>c.path.endsWith('/rpc/akili_manage_user'));
+  assert.equal(writes.length,admin?2:0);
+  for(const c of writes){const b=JSON.parse(c.opts.body);assert.equal(b.p_actor,actor);assert.equal(b.p_user,other);assert.equal(b.p_operation,'account');}
+ },{admin});
+});
+
+test('author activity excludes unpaid orders and buyer contacts even if upstream returns extra fields',async()=>fixture(async calls=>{
+ const r=await req('market-author-data');assert.equal(r.status,200,await r.clone().text());
+ const {customerOrders}=await r.json();assert.equal(customerOrders.length,1);
+ assert.equal(customerOrders[0].id,orderId);
+ for(const key of ['customer_name','customer_email','customer_phone'])assert.equal(customerOrders[0][key],undefined);
+ const q=new URLSearchParams(calls.find(c=>c.path.endsWith('/ebook_orders')).query);
+ assert.equal(q.get('status'),'eq.paid');assert.equal(q.get('verification_test'),'eq.false');assert.doesNotMatch(q.get('select'),/customer_/);
+},{overrides:{
+ '/rest/v1/akili_profiles':()=>[{user_id:actor,role:'author',status:'active'}],
+ '/rest/v1/ebook_books':()=>[{id:bookId,author_id:actor,status:'published'}],
+ '/rest/v1/ebook_orders':()=>[
+ {id:orderId,book_id:bookId,status:'paid',customer_email:'private@example.invalid',customer_name:'Private',customer_phone:'123'},
+ {id:other,book_id:bookId,status:'pending'},
+ {id:actor,book_id:other,status:'paid'}
+ ]
+}}));
+
+test('sales summary paginates all own paid non-test orders and excludes another author and verification transactions',async()=>fixture(async calls=>{
+ const resp=await req('market-author-sales-summary');assert.equal(resp.status,200,await resp.clone().text());const d=await resp.json();
+ assert.equal(d.order_count,2);assert.equal(d.gross_tzs,12000);assert.equal(d.sales[0].orders,2);
+ assert.equal(d.sales[0].book_id,bookId);assert.equal(JSON.stringify(d).includes('private@example.invalid'),false);
+ const q=calls.filter(c=>c.path.endsWith('/ebook_orders')).map(c=>new URLSearchParams(c.query));assert.equal(q.length,5);
+ assert.ok(q.every(x=>x.get('ebook_books.author_id')==='eq.'+actor&&x.get('status')==='eq.paid'&&x.get('verification_test')==='eq.false'));
+},{overrides:{
+ '/rest/v1/akili_profiles':()=>[{user_id:actor,role:'author',status:'active'}],
+ '/rest/v1/ebook_books':url=>url.searchParams.has('id')?[]:[{id:bookId,author_id:actor,title:'QA title',status:'published'}],
+ '/rest/v1/ebook_orders':url=>walletPage(url,[
+ {book_id:bookId,amount_tzs:5000,status:'paid',verification_test:false,ebook_books:{id:bookId,author_id:actor}},
+ {book_id:bookId,amount_tzs:7000,status:'paid',verification_test:false,ebook_books:{id:bookId,author_id:actor}},
+ {book_id:bookId,amount_tzs:19000,status:'paid',verification_test:true,ebook_books:{id:bookId,author_id:actor}},
+ {book_id:bookId,amount_tzs:99999,status:'paid',verification_test:false,ebook_books:{id:bookId,author_id:other},customer_email:'private@example.invalid'}
+ ],1)
+}}));
+
+test('reader cannot request author sales summary or version history without author permission',async()=>fixture(async calls=>{
+ assert.equal((await req('market-author-sales-summary')).status,403);
+ assert.equal((await req('market-book-versions',{bookId})).status,403);
+ assert.equal(calls.some(c=>c.path.endsWith('/akili_product_versions')),false);
+}));
+
+test('book history is owner-scoped and protects all storage paths',async()=>{
+ for(const author of [actor,other])await fixture(async calls=>{
+  const r=await req('market-book-versions',{bookId});
+  assert.equal(r.status,author===actor?200:403);
+  if(author===actor){
+   const d=await r.json();assert.equal(d.versions.length,1);
+   assert.equal(d.versions[0].price_tzs,500);
+   assert.doesNotMatch(JSON.stringify(d),/private|pdf_path|snapshot|actor_id/);
+   assert.ok(calls.some(c=>c.path.endsWith('/akili_product_versions')&&new URLSearchParams(c.query).get('book_id')==='eq.'+bookId));
+  }else assert.equal(calls.some(c=>c.path.endsWith('/akili_product_versions')),false);
+ },{overrides:{
+  '/rest/v1/akili_profiles':()=>[{user_id:actor,role:'author',status:'active'}],
+  '/rest/v1/ebook_books':()=>[{id:bookId,author_id:author}],
+  '/rest/v1/akili_product_versions':()=>[{id:orderId,book_id:bookId,snapshot:{author_id:actor,price_tzs:500,title:'QA',pdf_path:'private/file.pdf'}},{id:other,book_id:other,snapshot:{author_id:actor,price_tzs:1000}}]
+ }});
+});
+
+test('paid buyer feedback is pending moderation, manual grant or failed purchase cannot post review',async()=>{
+ for(const [paid,manual,expected] of [[true,false,200],[true,true,200],[false,true,403],[false,false,403]])await fixture(async calls=>{
+  const r=await req('market-review',{bookId,rating:5,body:'Kitabu kizuri sana',status:'published',user_id:other});
+  assert.equal(r.status,expected,await r.clone().text());
+  const writes=calls.filter(c=>c.path.endsWith('/akili_reviews')&&c.opts.method==='POST');
+  assert.equal(writes.length,expected===200?1:0);
+  if(writes.length){const v=JSON.parse(writes[0].opts.body);assert.equal(v.status,'pending');assert.equal(v.user_id,actor);}
+ },{paid,manual,owner:actor});
+});
+
+test('author profile editing is self-scoped and role/identity fields cannot be overwritten',async()=>fixture(async calls=>{
+ const r=await req('market-profile',{display_name:'Jina jipya',phone:'255700000000',bio:'Kuhusu mwandishi',user_id:other,role:'admin',email:'new@example.invalid'});assert.equal(r.status,200);
+ const write=calls.find(c=>c.path.endsWith('/akili_profiles')&&c.opts.method==='PATCH'&&JSON.parse(c.opts.body).display_name);
+ assert.equal(new URLSearchParams(write.query).get('user_id'),'eq.'+actor);
+ assert.deepEqual(JSON.parse(write.opts.body),{display_name:'Jina jipya',phone:'255700000000',bio:'Kuhusu mwandishi'});
+}));
+
+test('withdrawal terminal update notifies account owner and rejects repeat or unauthorized writes',async()=>{
+ for(const admin of [true,false]){
+  let pending=true;
+  await fixture(async calls=>{
+   const v={id:orderId,status:'paid',reference:'QA-REF-123'};
+   const r=await req('market-admin-withdrawal',v);assert.equal(r.status,admin?200:403);
+   const retry=await req('market-admin-withdrawal',v);assert.equal(retry.status,admin?409:403);
+   const sends=calls.filter(c=>c.path.endsWith('/akili_notifications')&&c.opts.method==='POST');assert.equal(sends.length,admin?1:0);
+   if(sends.length){const n=JSON.parse(sends[0].opts.body);assert.equal(n.user_id,other);assert.match(n.body,/limelipwa/);}
+  },{admin,overrides:{'/rest/v1/akili_withdrawals':(url,opts)=>{assert.equal(url.searchParams.get('status'),'eq.pending');if(!pending)return [];pending=false;return [{id:orderId,user_id:other,status:'paid'}];}}});
+ }
+});
+
+test('role based access rejects anonymous, reader and suspended sessions from protected author/admin APIs',async()=>{
+ for(const action of ['market-author-sales-summary','market-admin-data','market-author-data']){
+  assert.equal((await req(action,null,false)).status,401);
+  await fixture(async()=>assert.equal((await req(action)).status,403));
+  await fixture(async()=>assert.equal((await req(action)).status,403),{admin:true,restricted:true});
+ }
+});
+
+test('admin financial summary reads complete scoped records without exporting contacts',async()=>{
+ for(const admin of [true,false])await fixture(async calls=>{
+  const r=await req('market-admin-financial-summary');assert.equal(r.status,admin?200:403);
+  if(!admin){assert.equal(calls.some(c=>c.path.endsWith('/akili_ledger')),false);return;}
+  const data=await r.json();assert.equal(data.paid_count,1);assert.equal(data.gross_tzs,12000);
+  assert.deepEqual(data.accounts,[{account:'author',amount_tzs:10000},{account:'author_reversal',amount_tzs:1000}]);
+  assert.equal(data.withdrawals.find(x=>x.status==='paid').fee_tzs,2000);
+  assert.doesNotMatch(JSON.stringify(data),/private@example.invalid/);
+ },{admin,overrides:{
+ '/rest/v1/ebook_orders':url=>walletPage(url,[{status:'paid',verification_test:false,amount_tzs:12000,customer_email:'private@example.invalid'},{status:'paid',verification_test:true,amount_tzs:500}],1),
+ '/rest/v1/akili_ledger':url=>walletPage(url,[{account:'author',amount_tzs:10000},{account:'author_reversal',amount_tzs:1000}],1),
+ '/rest/v1/akili_withdrawals':url=>walletPage(url,[{status:'paid',amount_tzs:10000,fee_tzs:2000}],1)
+ }});
+});

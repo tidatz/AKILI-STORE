@@ -24,7 +24,9 @@ test('author withdrawal uses the approved TSh 10,000 minimum and preserves the i
   assert.match(ui, /min="\$\{minimum\}"/);
 });
 
-test('author dashboard clearly labels 100% sale earnings', () => {
-  assert.match(ui, /Mapato yangu \(100%\)/);
+test('author dashboard distinguishes actual author earnings from gross sale value', () => {
+  assert.match(ui, /Mapato yangu/);
+  assert.doesNotMatch(ui, /Mapato yangu \(100%\)/);
+  assert.match(ui, /100% ya mauzo yasiyo na affiliate/);
   assert.match(ui, /Unapata 90% ya bei ya mauzo yaliyotokana na affiliate/);
 });

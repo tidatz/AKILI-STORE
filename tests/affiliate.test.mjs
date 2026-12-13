@@ -85,3 +85,50 @@ test('self-referral from a historical campaign click is rejected',async()=>withM
  '/rest/v1/akili_affiliate_clicks':()=>[{id:'55555555-5555-4555-8555-555555555555',affiliate_id:affiliateId,campaign_id:null,product_id:bookId,token_hash:'a'.repeat(64),commission_percent_of_platform:30,expires_at:'2099-01-01T00:00:00Z'}],
  '/rest/v1/akili_profiles':()=>[{user_id:uid,email:'qa@example.invalid'}]
 }));
+
+test('campaign creation and pause are admin-only, record audit and fix the rate',async()=>{
+ const campaignId='55555555-5555-4555-8555-555555555555';
+ const values={name:'QA campaign',product_id:bookId,status:'active',starts_at:'2025-01-01',ends_at:'2099-01-01'};
+ await withMock(async calls=>{
+   assert.equal((await request('market-admin-affiliate-campaign',values)).status,403);
+   assert.equal(calls.some(c=>c.opts.method==='POST'&&c.path.includes('campaigns')),false);
+ });
+ await withMock(async calls=>{
+   assert.equal((await request('market-admin-affiliate-campaign',values)).status,200);
+   assert.equal((await request('market-admin-affiliate-campaign-status',{id:campaignId,status:'paused'})).status,200);
+   const campaignWrites=calls.filter(c=>c.path.endsWith('/akili_affiliate_campaigns')&&['POST','PATCH'].includes(c.opts.method));
+   assert.equal(JSON.parse(campaignWrites[0].opts.body).commission_percent_of_platform,10);
+   assert.equal(JSON.parse(campaignWrites[1].opts.body).status,'paused');
+   assert.equal(calls.filter(c=>c.path.endsWith('/akili_audit_logs')&&c.opts.method==='POST').length,2);
+ },{'/rest/v1/akili_affiliate_campaigns':(url,opts)=>[{id:campaignId,...JSON.parse(opts.body||'{}')}]},true);
+});
+
+test('affiliate dashboard requests only its own ledger and shows currently available campaigns',async()=>withMock(async calls=>{
+ const r=await request('market-affiliate-data');assert.equal(r.status,200);
+ const d=await r.json();assert.equal(d.status,'active');assert.equal(d.earned,1000);assert.equal(d.available,800);
+ assert.deepEqual(d.campaigns.map(c=>c.code),['valid']);
+ assert.equal(d.campaigns[0].commission_percent_of_platform,10);
+ assert.ok(calls.some(c=>c.path.endsWith('/akili_ledger')&&new URLSearchParams(c.query).get('affiliate_id')==='eq.'+affiliateId));
+ assert.ok(calls.some(c=>c.path.endsWith('/akili_withdrawals')&&new URLSearchParams(c.query).get('user_id')==='eq.'+uid));
+ assert.ok(calls.some(c=>c.path.endsWith('/rpc/akili_affiliate_summary')&&JSON.parse(c.opts.body).p_user_id===uid));
+},{
+ '/rest/v1/akili_affiliate_campaigns':()=>[
+  {code:'valid',status:'active',starts_at:'2020-01-01',ends_at:'2099-01-01',product_id:bookId},
+  {code:'future',status:'active',starts_at:'2099-01-01'},
+  {code:'expired',status:'active',starts_at:'2020-01-01',ends_at:'2021-01-01'},
+  {code:'invalid',status:'active',starts_at:'invalid'},
+  {code:'archived-product',status:'active',starts_at:'2020-01-01',product_id:orderId}
+ ],
+ '/rest/v1/rpc/akili_affiliate_summary':()=>[{earned:1000,available:800,clicks:5}]
+}));
+
+test('expired, invalid-date and unpublished-product campaigns do not issue attribution tokens',async()=>{
+ for(const campaign of [
+  {status:'active',starts_at:'invalid'},
+  {status:'active',starts_at:'2020-01-01',ends_at:'2021-01-01'},
+  {status:'active',starts_at:'2020-01-01',product_id:bookId}
+ ])await withMock(async calls=>{
+  assert.equal((await request('affiliate-visit',null,null,'&ref=qa-123&campaign=bad')).status,404);
+  assert.equal(calls.some(c=>c.path.endsWith('/akili_affiliate_clicks')&&c.opts.method==='POST'),false);
+ },{'/rest/v1/akili_affiliate_campaigns':()=>[campaign],'/rest/v1/ebook_books':()=>[{id:bookId,status:'archived'}]});
+});
