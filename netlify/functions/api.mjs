@@ -231,7 +231,7 @@ async function handle(event){
     if(b.purpose&&b.purpose!=='read')throw new HttpError(400,'Aina ya usomaji si sahihi.');
     const protectedFile=await createProtectedReaderFile({book,order});
     await insert('ebook_access_events',{order_id:order.id,event_type:'reader_open'});
-    return ok({title:book.title,url:protectedFile.url,slug:book.slug,protected:true,watermark_ref:protectedFile.reference});
+    return ok({title:book.title,url:protectedFile.url,slug:book.slug,can_share:book.status==='published'&&typeof book.slug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(book.slug)&&book.slug.length<=100,protected:true,watermark_ref:protectedFile.reference});
   }
   if(action.startsWith('admin-')){
     await adminUser(event);

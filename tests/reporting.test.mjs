@@ -15,3 +15,8 @@ test('sales view removes stale customer contact and pending counters; wallet sta
  assert.match(src,/market-author-sales-summary/);assert.match(src,/a==='wallet-statement'/);assert.match(src,/Historia ya miamala/);
  assert.doesNotMatch(src,/d\.customerOrders\.filter\(x=>x\.status==='pending'\)/);
 });
+test('sales CSV includes period and verified totals without private contact details',async()=>{
+ const {salesStatement}=await import('../public/reporting.js');
+ const csv=salesStatement({period:{from:'2026-12-01',to:'2026-12-15'},sales:[{title:'=book',orders:2,gross_tzs:12000,customer_email:'hidden@example.invalid'}]});
+ assert.match(csv,/"2026-12-01","2026-12-15","'=book","2","12000"/);assert.doesNotMatch(csv,/hidden@example/);
+});

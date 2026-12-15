@@ -1,3 +1,4 @@
+import {salesPeriod,inSalesPeriod} from './sales-period.mjs';
 import {reserveWithdrawal} from './withdrawal-reservation.mjs';
 import crypto from 'node:crypto';
 import {authorStorefrontPath,publicAuthor} from './public-authors.mjs';
@@ -191,7 +192,7 @@ export async function marketplace(event,action){
    const protectedFile=await createProtectedReaderFile({book,order,user:u});
    if(a.order_id)await insert('ebook_access_events',{order_id:a.order_id,event_type:'reader_open'});
    else await audit(u,'access.read',book.id,{watermark_ref:protectedFile.reference});
-   return {title:book.title,url:protectedFile.url,slug:book.slug,page:progress?.page||1,protected:true,watermark_ref:protectedFile.reference,appearance:{}};
+   return {title:book.title,url:protectedFile.url,slug:book.slug,can_share:publicBook(book).can_share,page:progress?.page||1,protected:true,watermark_ref:protectedFile.reference,appearance:{}};
  }
  if(action==='market-progress'&&method==='POST'){
    await entitled(u,b.bookId);
@@ -253,17 +254,18 @@ export async function marketplace(event,action){
  }
  if(action==='market-author-sales-summary'&&method==='GET'){
    authorizeAuthor(u);
+   const period=salesPeriod(event.queryStringParameters||{});
    const books=await walletRows('ebook_books','title,author_id,status',eq('author_id',u.id));
    const byBook=new Map(books.filter(x=>x.author_id===u.id).map(x=>[x.id,{book_id:x.id,title:x.title,status:x.status,orders:0,gross_tzs:0}]));
-   const paid=await walletRows('ebook_orders','book_id,amount_tzs,status,verification_test,ebook_books!inner(id,author_id)',eq('ebook_books.author_id',u.id)+'&status=eq.paid&verification_test=eq.false');
+   const paid=await walletRows('ebook_orders','book_id,amount_tzs,status,verification_test,paid_at,ebook_books!inner(id,author_id)',eq('ebook_books.author_id',u.id)+'&status=eq.paid&verification_test=eq.false'+period.scope);
    for(const order of paid){
-     if(order.status!=='paid'||order.verification_test!==false||order.ebook_books?.author_id!==u.id||order.ebook_books?.id!==order.book_id)continue;
+     if(order.status!=='paid'||order.verification_test!==false||order.ebook_books?.author_id!==u.id||order.ebook_books?.id!==order.book_id||!inSalesPeriod(order,period))continue;
      const target=byBook.get(order.book_id);if(!target)continue;
      if(!Number.isSafeInteger(order.amount_tzs)||order.amount_tzs<0)throw new HttpError(502,'Taarifa za mauzo hazijakamilika.');
      target.orders++;target.gross_tzs+=order.amount_tzs;
    }
    const sales=[...byBook.values()].sort((a,b)=>b.gross_tzs-a.gross_tzs||a.title.localeCompare(b.title));
-   return {sales,order_count:sales.reduce((n,b)=>n+b.orders,0),gross_tzs:sales.reduce((n,b)=>n+b.gross_tzs,0)};
+   return {period:{from:period.from,to:period.to,timezone:'Africa/Dar_es_Salaam'},sales,order_count:sales.reduce((n,b)=>n+b.orders,0),gross_tzs:sales.reduce((n,b)=>n+b.gross_tzs,0)};
  }
  if(action==='market-book-versions'&&method==='POST'){
    const book=await ownBook(u,b.bookId);

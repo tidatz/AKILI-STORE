@@ -424,3 +424,20 @@ test('admin financial summary reads complete scoped records without exporting co
  '/rest/v1/akili_withdrawals':url=>walletPage(url,[{status:'paid',amount_tzs:10000,fee_tzs:2000}],1)
  }});
 });
+
+test('author period summary scopes date query to paid own non-test orders and verifies returned dates',async()=>fixture(async calls=>{
+ const r=await req('market-author-sales-summary&from=2026-12-15&to=2026-12-15');
+ assert.equal(r.status,200,await r.clone().text());const d=await r.json();
+ assert.equal(d.order_count,1);assert.equal(d.gross_tzs,5000);
+ const q=new URLSearchParams(calls.find(c=>c.path.endsWith('/ebook_orders')).query);
+ assert.deepEqual(q.getAll('paid_at'),['gte.2026-12-14T21:00:00.000Z','lt.2026-12-15T21:00:00.000Z']);
+ assert.equal(q.get('ebook_books.author_id'),'eq.'+actor);
+},{overrides:{
+ '/rest/v1/akili_profiles':()=>[{user_id:actor,role:'author',status:'active'}],
+ '/rest/v1/ebook_books':url=>url.searchParams.has('id')?[]:[{id:bookId,author_id:actor,title:'QA title',status:'published'}],
+ '/rest/v1/ebook_orders':url=>walletPage(url,[
+ {book_id:bookId,amount_tzs:5000,status:'paid',verification_test:false,paid_at:'2026-12-14T21:00:00Z',ebook_books:{id:bookId,author_id:actor}},
+ {book_id:bookId,amount_tzs:7000,status:'paid',verification_test:false,paid_at:'2026-12-15T21:00:00Z',ebook_books:{id:bookId,author_id:actor}},
+ {book_id:bookId,amount_tzs:9000,status:'paid',verification_test:false,paid_at:'2026-12-15T02:00:00Z',ebook_books:{id:bookId,author_id:other}}
+ ],1)
+}}));
