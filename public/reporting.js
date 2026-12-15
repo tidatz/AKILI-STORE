@@ -11,3 +11,9 @@ export function walletStatement(data){
  for(const w of data.withdrawals||[])rows.push([w.created_at,'withdrawal',w.id,w.amount_tzs,w.fee_tzs,w.status]);
  return '\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n';
 }
+
+export function salesStatement(summary){
+ const rows=[['Kuanzia','Hadi','Kitabu','Mauzo yaliyolipwa','Thamani TZS']];
+ for(const b of summary.sales||[])rows.push([summary.period?.from||'',summary.period?.to||'',b.title,b.orders,b.gross_tzs]);
+ return '\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n';
+}

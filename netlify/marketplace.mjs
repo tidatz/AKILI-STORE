@@ -1,3 +1,4 @@
+import {salesPeriod,inSalesPeriod} from './sales-period.mjs';
 import {reserveWithdrawal} from './withdrawal-reservation.mjs';
 import crypto from 'node:crypto';
 import {authorStorefrontPath,publicAuthor} from './public-authors.mjs';
@@ -34,7 +35,7 @@ const authorLedgerScope=id=>eq('author_id',id)+'&account=in.(author,author_adjus
 
 const uuid=value=>{if(!isUuid(value))throw new HttpError(400,'Kitambulisho si sahihi.');return value;};
 const body=event=>{if((event.body||'').length>40000)throw new HttpError(413,'Taarifa ni nyingi.');try{return JSON.parse(event.body||'{}');}catch{throw new HttpError(400,'Taarifa si sahihi.');}};
-export const publicBook=b=>({id:b.id,slug:b.slug,title:b.title,subtitle:b.subtitle,description:b.description,price_tzs:b.price_tzs,cover_url:assetUrl(b.cover_path),author_name:b.author_name,author_path:b.status==='published'?authorStorefrontPath(b.author_id):'',category:b.category,language:b.language,page_count:b.page_count,has_preview:!!b.preview_path,can_share:b.status==='published'&&typeof b.slug==='string'&&b.slug.length<=100&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(b.slug)});
+export const publicBook=b=>({id:b.id,slug:b.slug,title:b.title,subtitle:b.subtitle,description:b.description,price_tzs:b.price_tzs,cover_url:assetUrl(b.cover_path),author_name:b.author_name,author_path:b.status==='published'?authorStorefrontPath(b.author_id):'',category:b.category,language:b.language,page_count:b.page_count,created_at:b.created_at,has_preview:!!b.preview_path,can_share:b.status==='published'&&typeof b.slug==='string'&&b.slug.length<=100&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(b.slug)});
 const safeUser=u=>({id:u.id,email:u.email,display_name:u.profile.display_name,phone:u.profile.phone,bio:u.profile.bio,role:u.isAdmin?'admin':u.profile.role,status:u.profile.status,appearance:{}});
 export async function currentUser(event,{optional=false}={}){
  const token=String(event.headers?.authorization||event.headers?.Authorization||'').replace(/^Bearer\s+/i,'');
@@ -191,7 +192,7 @@ export async function marketplace(event,action){
    const protectedFile=await createProtectedReaderFile({book,order,user:u});
    if(a.order_id)await insert('ebook_access_events',{order_id:a.order_id,event_type:'reader_open'});
    else await audit(u,'access.read',book.id,{watermark_ref:protectedFile.reference});
-   return {title:book.title,url:protectedFile.url,slug:book.slug,page:progress?.page||1,protected:true,watermark_ref:protectedFile.reference,appearance:{}};
+   return {title:book.title,url:protectedFile.url,slug:book.slug,can_share:publicBook(book).can_share,page:progress?.page||1,protected:true,watermark_ref:protectedFile.reference,appearance:{}};
  }
  if(action==='market-progress'&&method==='POST'){
    await entitled(u,b.bookId);
@@ -253,17 +254,18 @@ export async function marketplace(event,action){
  }
  if(action==='market-author-sales-summary'&&method==='GET'){
    authorizeAuthor(u);
+   const period=salesPeriod(event.queryStringParameters||{});
    const books=await walletRows('ebook_books','title,author_id,status',eq('author_id',u.id));
    const byBook=new Map(books.filter(x=>x.author_id===u.id).map(x=>[x.id,{book_id:x.id,title:x.title,status:x.status,orders:0,gross_tzs:0}]));
-   const paid=await walletRows('ebook_orders','book_id,amount_tzs,status,verification_test,ebook_books!inner(id,author_id)',eq('ebook_books.author_id',u.id)+'&status=eq.paid&verification_test=eq.false');
+   const paid=await walletRows('ebook_orders','book_id,amount_tzs,status,verification_test,paid_at,ebook_books!inner(id,author_id)',eq('ebook_books.author_id',u.id)+'&status=eq.paid&verification_test=eq.false'+period.scope);
    for(const order of paid){
-     if(order.status!=='paid'||order.verification_test!==false||order.ebook_books?.author_id!==u.id||order.ebook_books?.id!==order.book_id)continue;
+     if(order.status!=='paid'||order.verification_test!==false||order.ebook_books?.author_id!==u.id||order.ebook_books?.id!==order.book_id||!inSalesPeriod(order,period))continue;
      const target=byBook.get(order.book_id);if(!target)continue;
      if(!Number.isSafeInteger(order.amount_tzs)||order.amount_tzs<0)throw new HttpError(502,'Taarifa za mauzo hazijakamilika.');
      target.orders++;target.gross_tzs+=order.amount_tzs;
    }
    const sales=[...byBook.values()].sort((a,b)=>b.gross_tzs-a.gross_tzs||a.title.localeCompare(b.title));
-   return {sales,order_count:sales.reduce((n,b)=>n+b.orders,0),gross_tzs:sales.reduce((n,b)=>n+b.gross_tzs,0)};
+   return {period:{from:period.from,to:period.to,timezone:'Africa/Dar_es_Salaam'},sales,order_count:sales.reduce((n,b)=>n+b.orders,0),gross_tzs:sales.reduce((n,b)=>n+b.gross_tzs,0)};
  }
  if(action==='market-book-versions'&&method==='POST'){
    const book=await ownBook(u,b.bookId);

@@ -28,14 +28,13 @@ function authorCredit(book){
  return path?`<a href="${path}">${label}</a>`:label;
 }
 function serverBookCard(book){
- const h=escapeHtml,image=assetUrl(book.cover_path);
- return `<article class="book-card"><a href="/book/${encodeURIComponent(book.slug)}"><div class="cover-box">${image?`<img src="${h(image)}" alt="Jalada: ${h(book.title)}" loading="lazy" decoding="async">`:'<span class="cover-empty">Jalada halijawekwa</span>'}<span class="format-tag">eBOOK · PDF</span></div><p class="category">${h(book.category)}</p><h2>${h(book.title)}</h2></a><p class="author">${authorCredit(book)}</p><div class="book-bottom"><span>${money(book.price_tzs)}</span><a class="btn secondary small" href="/book/${encodeURIComponent(book.slug)}">Tazama kitabu</a></div></article>`;
+ const h=escapeHtml,image=assetUrl(book.cover_path),url='/book/'+encodeURIComponent(book.slug);
+ return `<article class="book-card editorial-card"><a class="card-detail" href="${url}"><div class="cover-box">${image?`<img src="${h(image)}" alt="Jalada: ${h(book.title)}" loading="lazy" decoding="async">`:'<span class="cover-empty">Jalada halijawekwa</span>'}</div><p class="category">${h(book.category)}</p><h3>${h(book.title)}</h3></a><p class="author">${authorCredit(book)}</p><div class="book-bottom"><strong>${money(book.price_tzs)}</strong><a class="btn primary block" href="/checkout/${encodeURIComponent(book.slug)}">Nunua kitabu</a></div></article>`;
 }
 function storefrontContent(page,books){
  const cards=books.map(serverBookCard).join('')||'<p>Hakuna vitabu vilivyochapishwa kwa sasa.</p>';
- const heading=page==='categories'?'Vitabu kwa makundi':'Vitabu vya kidijitali';
- const intro=page==='home'?'Tafuta, nunua na soma vitabu vya maarifa kwenye AKILI STORE.':page==='categories'?'Gundua vitabu kulingana na mada na kundi.':'Chagua kitabu, soma maelezo yake na uanze kujifunza.';
- return `<main id="main" tabindex="-1"><div class="container storefront"><section class="storefront-find"><h1>Maarifa yanaanza hapa.</h1><p>${escapeHtml(intro)}</p><p><a class="text-link" href="/books">Angalia vitabu vyote</a></p></section><section class="section" aria-labelledby="catalog-heading"><div class="section-head"><div><p class="eyebrow">MAKTABA YA MAARIFA</p><h2 id="catalog-heading">${heading}</h2></div></div><div class="books-grid">${cards}</div></section></div></main>`;
+ const heading=page==='categories'?'Vitabu kwa makundi':page==='home'?'Gundua vitabu':'Tafuta vitabu';
+ return `<main id="main" tabindex="-1"><div class="container catalog-page"><div class="catalog-title"><h1>${heading}</h1></div><section aria-label="Vitabu vilivyochapishwa"><div class="books-grid">${cards}</div></section></div></main>`;
 }
 export function bookSchema(book){
  const url=siteOrigin()+'/book/'+encodeURIComponent(book.slug),image=assetUrl(book.cover_path);

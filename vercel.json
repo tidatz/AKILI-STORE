@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "review/abos-p0-20261209": false
+      "review/abos-p0-20261209": false,
+      "redesign/uiux-phase-01-09": false
     }
   },
   "framework": null,
