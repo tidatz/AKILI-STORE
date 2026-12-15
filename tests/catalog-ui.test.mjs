@@ -31,12 +31,14 @@ test('catalog sorting by low/high price and title preserves source data',()=>{
  }
  assert.deepEqual(books.map(x=>x.slug),['cafe','afya','zuri']);
 });
-test('carousel contains all public books and duplicate rail is inaccessible to keyboard; single and empty states work',()=>{
+test('homepage contains the editorial grid without a carousel, and visible search guidance',()=>{
  const {views}=fixture();const html=views.home({books});
  for(const b of books)assert.ok(html.includes('/book/'+b.slug));
- assert.match(html,/aria-hidden="true" inert/);assert.match(html,/tabindex="-1"/);
- assert.doesNotMatch(views.home({books:[books[0]]}),/book-train-track/);
- assert.match(views.home({books:[]}),/Hakuna vitabu/);
- const css=readFileSync(new URL('../public/market.css',import.meta.url),'utf8');
- assert.match(css,/prefers-reduced-motion:reduce[^\n]*book-train-track\{animation:none/);
+ assert.doesNotMatch(html,/book-train-track|book-train-viewport/);assert.match(html,/placeholder="Tafuta kitabu/);assert.match(html,/aria-pressed="true"/);assert.match(html,/reader-bottom-nav/);
+ const css=readFileSync(new URL('../public/redesign.css',import.meta.url),'utf8');
+ assert.match(css,/object-fit:contain/);assert.match(css,/prefers-reduced-motion:reduce/);
+});
+test('homepage exposes plain authors and distinct primary checkout actions',()=>{
+ const {views}=fixture();const html=views.home({books});
+ assert.match(html,/class="author">Amina/);assert.match(html,/href="\/checkout\/cafe"/);assert.match(html,/btn primary block/);assert.doesNotMatch(html,/Soma sampuli/);
 });

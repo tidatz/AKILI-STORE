@@ -23,6 +23,7 @@ function updateButtons(){
   $('#share-book').disabled=!details?.slug;
   $('#pages').textContent=ready?page+' / '+pdf.numPages:'— / —';
   $('#zoom-label').textContent=Math.round(zoom*100)+'%';
+  const jump=$('#page-jump');jump.disabled=!ready;if(ready){jump.max=pdf.numPages;jump.value=page;}$('#reader-progress').value=ready?Math.round(page/pdf.numPages*100):0;
 }
 async function render(){
   if(!pdf)return;
@@ -71,5 +72,6 @@ async function openBook(){
     $('#retry-reader').hidden=false;updateButtons();
   }
 }
+$('#page-jump').addEventListener('change',e=>{if(!pdf)return;const target=Number(e.target.value);if(Number.isInteger(target)&&target>=1&&target<=pdf.numPages){page=target;render();}else updateButtons();});
 $('#retry-reader').onclick=openBook;
 openBook();

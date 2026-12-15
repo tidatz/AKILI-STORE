@@ -1,18 +1,18 @@
 <!doctype html>
 <html lang="sw"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>AKILI STORE</title><meta name="theme-color" content="#1D4ED8"><link rel="icon" href="/favicon.png?v=as1" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=as1"><link rel="manifest" href="/site.webmanifest"><script src="/appearance.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/preferences.css"></head>
+<meta name="referrer" content="no-referrer"><title>AKILI STORE</title><meta name="theme-color" content="#D92332"><link rel="icon" href="/favicon.png?v=as1" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=as1"><link rel="manifest" href="/site.webmanifest"><script src="/appearance.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/preferences.css"><link rel="stylesheet" href="/redesign.css"></head>
 <body class="reader">
   <header class="reader-toolbar">
     <a href="/my-library" aria-label="Rudi kwenye maktaba" title="Rudi kwenye maktaba">←</a>
     <a href="/" class="reader-brand" aria-label="AKILI STORE, mwanzo"><img src="/assets/akili-store-logo.webp" alt="" width="38" height="32"></a>
     <h1 id="reader-title">Kitabu</h1>
     <div class="toolbar-group"><button id="prev" title="Ukurasa uliopita" aria-label="Ukurasa uliopita" disabled>‹</button>
-      <span id="pages">— / —</span><button id="next" title="Ukurasa unaofuata" aria-label="Ukurasa unaofuata" disabled>›</button></div>
+      <label class="reader-page-jump"><span class="reader-sr">Nenda ukurasa</span><input id="page-jump" type="number" min="1" value="1" disabled aria-label="Nenda ukurasa"></label><span id="pages" aria-live="polite">— / —</span><button id="next" title="Ukurasa unaofuata" aria-label="Ukurasa unaofuata" disabled>›</button></div>
     <div class="toolbar-group"><button id="zoom-out" aria-label="Punguza zoom" title="Punguza zoom" disabled>−</button>
       <span id="zoom-label">100%</span><button id="zoom-in" aria-label="Ongeza zoom" title="Ongeza zoom" disabled>+</button>
 </div>
   </header>
-  <div class="reader-actions"><button id="share-book" class="secondary-button reader-share" type="button" disabled>Shiriki kitabu</button><a href="/profile-settings" class="reader-style-link">Muonekano</a><span>Unasoma nakala yenye alama ya ulinzi inayotambua leseni yako.</span></div>
+  <progress id="reader-progress" value="0" max="100" aria-label="Maendeleo ya kusoma"></progress><div class="reader-actions"><button id="share-book" class="secondary-button reader-share" type="button" disabled>Shiriki kitabu</button><a href="/profile-settings" class="reader-style-link">Muonekano</a><span>Unasoma nakala yenye alama ya ulinzi inayotambua leseni yako.</span></div>
   <p id="share-message" class="reader-share-message" role="status" hidden></p><div class="pdf-stage" id="pdf-stage"><div><p id="reader-message" class="reader-message" role="status">Inafungua kitabu...</p><button id="retry-reader" class="secondary-button" type="button" hidden>Jaribu kufungua tena</button><a id="reader-login" class="secondary-button" hidden>Ingia kwenye akaunti</a></div><canvas id="page-canvas" hidden></canvas></div>
   <script type="module" src="/reader.js"></script>
 </body></html>
