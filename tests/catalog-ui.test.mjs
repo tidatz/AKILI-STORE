@@ -42,3 +42,9 @@ test('homepage exposes plain authors and distinct primary checkout actions',()=>
  const {views}=fixture();const html=views.home({books});
  assert.match(html,/class="author">Amina/);assert.match(html,/href="\/checkout\/cafe"/);assert.match(html,/btn primary block/);assert.doesNotMatch(html,/Soma sampuli/);
 });
+test('category chips merge equivalent capitalization, search retains all matching books',()=>{
+ const {dom,views}=fixture();const data=[{...books[0],category:'Maendeleo binafsi'},{...books[1],category:'Maendeleo Binafsi'}];
+ const html=views.home({books:data});
+ assert.equal((html.match(/data-action="category"/g)||[]).length,2);
+ views.choose(data,'','Maendeleo Binafsi');views.updateCatalog();assert.match(dom['#result-count'].textContent,/^2 /);
+});
