@@ -55,7 +55,7 @@ export async function reconcileApproved({plan,reference,store,provider}){
 export function createPayoutStore(supa){
  const rpc=(name,body)=>supa('/rest/v1/rpc/'+name,{method:'POST',body});
  return {
-  claim:(p,a)=>rpc('akili_claim_payout_once',{p_withdrawal_id:p.withdrawalId,p_key:p.key,p_amount:p.amount,p_phone:p.recipient,p_fee:p.providerFee,p_actor_id:a.approvedBy,p_name:a.verifiedName.trim()}),
+  claim:(p,a)=>rpc('akili_claim_payout_once',{p_withdrawal_id:p.withdrawalId,p_key:p.key,p_amount:p.amount,p_phone:p.recipient,p_fee:p.providerFee,p_actor_id:a.approvedBy,p_name:a.verifiedName.trim(),p_cutover:a.cutover}),
   bind:(id,ref)=>rpc('akili_bind_payout_reference',{p_withdrawal_id:id,p_reference:ref}),
   hold:(id,state)=>rpc('akili_hold_payout_attempt',{p_withdrawal_id:id,p_state:state}),
   finalize:(id,ref,amount,phone,currency)=>rpc('akili_finalize_verified_payout',{p_withdrawal_id:id,p_reference:ref,p_amount:amount,p_phone:phone,p_currency:currency}),

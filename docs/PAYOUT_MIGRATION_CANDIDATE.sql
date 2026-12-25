@@ -8,6 +8,7 @@ create table public.akili_payout_attempts (
  recipient_phone text not null check(recipient_phone ~ '^255[0-9]{9}$'),
  quoted_fee_tzs integer not null check(quoted_fee_tzs>=0),
  approved_by uuid not null,
+ pilot_cutover timestamptz not null,
  recipient_name text not null check(length(trim(recipient_name)) between 2 and 120),
  provider_reference text unique,
  state text not null default 'claimed' check(state in ('claimed','submitted','uncertain','review','verified_paid','reversed_review')),
@@ -21,7 +22,7 @@ grant select,insert,update on public.akili_payout_attempts to service_role;
 -- The caller has already authenticated and verified recipient identity, policy,
 -- provider fee, scope, merchant funds and approval. No provider action in SQL.
 -- A returning false result means do not dispatch again, even after a timeout.
-create function public.akili_claim_payout_once(p_withdrawal_id uuid,p_key text,p_amount integer,p_phone text,p_fee integer,p_actor_id uuid,p_name text)
+create function public.akili_claim_payout_once(p_withdrawal_id uuid,p_key text,p_amount integer,p_phone text,p_fee integer,p_actor_id uuid,p_name text,p_cutover timestamptz)
 returns boolean language plpgsql set search_path to 'public','pg_temp' as $$
 declare w record; a record; earned bigint; reserved bigint; payer uuid;
 begin
@@ -30,7 +31,7 @@ begin
  if payer is null then raise exception 'Withdrawal not found'; end if;
  perform pg_advisory_xact_lock(hashtextextended(payer::text,1));
  select * into w from public.akili_withdrawals where id=p_withdrawal_id for update;
- if not exists(select 1 from public.akili_profiles where user_id=w.user_id and role='author' and status='active' and deleted_at is null) or not exists(select 1 from public.akili_withdrawal_request_operations where withdrawal_id=w.id and user_id=w.user_id and source='author') or w.amount_tzs<10000 or w.fee_tzs<>2000 then raise exception 'Only active author pilot withdrawals allowed' using errcode='42501'; end if;
+ if not exists(select 1 from public.akili_profiles where user_id=w.user_id and role='author' and status='active' and deleted_at is null) or not exists(select 1 from public.akili_withdrawal_request_operations where withdrawal_id=w.id and user_id=w.user_id and source='author') or w.amount_tzs<10000 or w.fee_tzs<>2000 or p_cutover is null or w.created_at<p_cutover then raise exception 'Only active author pilot withdrawals allowed' using errcode='42501'; end if;
  select coalesce(sum(case when account='author_reversal' then -amount_tzs else amount_tzs end),0) into earned from public.akili_ledger where author_id=w.user_id and account in ('author','author_adjustment','author_reversal');
  select coalesce(sum(amount_tzs),0) into reserved from public.akili_withdrawals where user_id=w.user_id and status in ('pending','paid');
  if earned<reserved then raise exception 'Author reserve is not covered'; end if;
@@ -39,15 +40,15 @@ begin
  end if;
  select * into a from public.akili_payout_attempts where withdrawal_id=p_withdrawal_id;
  if found then
-  if (a.idempotency_key,a.amount_tzs,a.recipient_phone,a.quoted_fee_tzs,a.recipient_name) is distinct from (p_key,p_amount,p_phone,p_fee,trim(p_name)) then raise exception 'Payout claim changed' using errcode='22023'; end if;
+  if (a.idempotency_key,a.amount_tzs,a.recipient_phone,a.quoted_fee_tzs,a.recipient_name,a.pilot_cutover) is distinct from (p_key,p_amount,p_phone,p_fee,trim(p_name),p_cutover) then raise exception 'Payout claim changed' using errcode='22023'; end if;
   return false;
  end if;
- insert into public.akili_payout_attempts(withdrawal_id,idempotency_key,amount_tzs,recipient_phone,quoted_fee_tzs,approved_by,recipient_name) values(p_withdrawal_id,p_key,p_amount,p_phone,p_fee,p_actor_id,trim(p_name));
+ insert into public.akili_payout_attempts(withdrawal_id,idempotency_key,amount_tzs,recipient_phone,quoted_fee_tzs,approved_by,recipient_name,pilot_cutover) values(p_withdrawal_id,p_key,p_amount,p_phone,p_fee,p_actor_id,trim(p_name),p_cutover);
  insert into public.akili_audit_logs(actor_id,action,target_id,details) values(p_actor_id,'payout.claimed',p_withdrawal_id::text,jsonb_build_object('net_tzs',p_amount,'provider_fee_tzs',p_fee));
  return true;
 end; $$;
-revoke all on function public.akili_claim_payout_once(uuid,text,integer,text,integer,uuid,text) from public,anon,authenticated;
-grant execute on function public.akili_claim_payout_once(uuid,text,integer,text,integer,uuid,text) to service_role;
+revoke all on function public.akili_claim_payout_once(uuid,text,integer,text,integer,uuid,text,timestamptz) from public,anon,authenticated;
+grant execute on function public.akili_claim_payout_once(uuid,text,integer,text,integer,uuid,text,timestamptz) to service_role;
 
 -- Provider acknowledgement, not proof of settlement. A reference cannot be
 -- overwritten or assigned to a second attempt. Review requires reconciliation.

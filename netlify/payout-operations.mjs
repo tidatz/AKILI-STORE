@@ -25,7 +25,9 @@ export async function adminDispatchPayout(u,b){
  const id=requireID(b.id),w=await one('akili_withdrawals',eq('id',id));
  if(!w||w.status!=='pending')throw new HttpError(409,'Ombi halipo au tayari limekamilika.');
  // The pilot is bounded to an explicit ceiling; an unset or invalid ceiling fails closed.
- const max=Number(process.env.SNIPPE_PAYOUT_MAX_TZS);
+ const max=Number(process.env.SNIPPE_PAYOUT_MAX_TZS),cutover=process.env.SNIPPE_PAYOUT_PILOT_START_AT;
+ const start=Date.parse(cutover),created=Date.parse(w.created_at);
+ if(!cutover||!Number.isFinite(start)||!Number.isFinite(created)||created<start)throw new HttpError(409,'Ombi la kabla ya majaribio lazima lihakikiwe kwa utaratibu wa awali.');
  if(!Number.isSafeInteger(max)||max<10000||w.amount_tzs>max||w.amount_tzs<10000||w.fee_tzs!==2000)throw new HttpError(409,'Kiasi hakiruhusiwi kwenye majaribio ya payout.');
  const name=clean(b.recipient_name,120),phone=normalizePhone(b.confirm_phone),net=w.amount_tzs-w.fee_tzs;
  if(name.length<2||phone!==w.phone||Number(b.confirm_net_tzs)!==net)throw new HttpError(400,'Jina, namba au kiasi kilichothibitishwa hakilingani na ombi.');
@@ -33,7 +35,7 @@ export async function adminDispatchPayout(u,b){
  const [request,profile]=await Promise.all([one('akili_withdrawal_request_operations',eq('withdrawal_id',id)+'&'+eq('user_id',w.user_id),'source'),one('akili_profiles',eq('user_id',w.user_id),'role,status,deleted_at')]);
  if(request?.source!=='author'||profile?.role!=='author'||profile.status!=='active'||profile.deleted_at)throw new HttpError(403,'Ombi halistahili payout ya majaribio.');
  // Both the claim RPC and JS authorization guard verify scope and inputs.
- const p=provider();const result=await dispatchApproved({enabled:true,reservation:w,authorization:{approved:true,withdrawalId:id,verifiedPhone:phone,verifiedName:name,approvedBy:u.id},store,provider:p});
+ const p=provider();const result=await dispatchApproved({enabled:true,reservation:w,authorization:{approved:true,withdrawalId:id,verifiedPhone:phone,verifiedName:name,approvedBy:u.id,cutover},store,provider:p});
  // All post-claim failures stay reserved. Never send twice.
  return {status:result.status};
 }
