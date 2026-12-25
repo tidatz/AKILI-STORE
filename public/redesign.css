@@ -64,3 +64,11 @@ body,h1,h2,h3,h4{font-family:'DM Sans',system-ui,sans-serif}
 .operation-card small{color:var(--muted);font-size:12px;line-height:1.4}
 .operation-card b{font-size:20px;color:var(--accent);flex-shrink:0}
 .operation-card b.operation-blocked{font-size:12px;border:1px solid var(--line);padding:4px 7px;border-radius:6px}
+/* Approved desktop catalog density: five cards when there is room, four below. */
+@media(min-width:1200px){
+ .catalog-page .books-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
+ .catalog-page{padding-top:22px}
+ .catalog-title h1{margin-bottom:12px}
+ .catalog-filters{margin:12px 0 18px}
+ .catalog-results h2{margin-bottom:10px}
+}
