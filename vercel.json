@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "review/abos-p0-20261209": false,
-      "redesign/uiux-phase-01-09": false
+      "redesign/uiux-phase-01-09": false,
+      "review/akili-withdrawal-pilot-20261225": false
     }
   },
   "framework": null,

@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {payoutPlan,compareVerifiedPayout} from '../netlify/payout-preflight.mjs';
+const withdrawal={id:'11111111-1111-4111-8111-111111111111',status:'pending',phone:'255700000001',amount_tzs:10000,fee_tzs:2000};
+const quote={amount:8000,fee_amount:2000,total_amount:10000,currency:'TZS'};
+const plan=payoutPlan(withdrawal,quote);const r={reference:'synthetic-provider-reference',status:'completed',amount:{value:8000,currency:'TZS'},recipient:{phone:withdrawal.phone}};
+test('net payout equals reserved gross minus fixed fee',()=>{assert.equal(plan.amount,8000);assert.equal(plan.providerFee,2000);assert.equal(plan.key.length,30)});
+test('same withdrawal yields stable key: distinct reservation differs',()=>{assert.equal(payoutPlan(withdrawal,quote).key,plan.key);assert.notEqual(payoutPlan({...withdrawal,id:'11111111-1111-4111-8111-111111111112'},quote).key,plan.key)});
+test('no repeat after already paid or declined',()=>{for(const status of ['paid','declined'])assert.throws(()=>payoutPlan({...withdrawal,status},quote))});
+test('bad, currency-mismatched and inconsistent fee quotes fail closed',()=>{for(const q of [{...quote,amount:10000},{...quote,currency:'USD'},{...quote,total_amount:9999},{...quote,fee_amount:-1}])assert.throws(()=>payoutPlan(withdrawal,q))});
+test('provider fee above reserved fee fails closed',()=>assert.throws(()=>payoutPlan(withdrawal,{...quote,fee_amount:2001,total_amount:10001}),/Provider fee exceeds reserved fee/));
+test('only matching completed payout can be paid',()=>assert.equal(compareVerifiedPayout(plan,r.reference,r),'paid'));
+test('mismatched reference, recipient, amount or currency requires review',()=>{for(const p of [{...r,reference:'other'},{...r,recipient:{phone:'255700000002'}},{...r,amount:{value:9000,currency:'TZS'}},{...r,amount:{value:8000,currency:'USD'}}])assert.equal(compareVerifiedPayout(plan,r.reference,p),'review')});
+test('pending/unknown stays held; failed/reversed requires reconciliation',()=>{for(const status of ['pending','unknown'])assert.equal(compareVerifiedPayout(plan,r.reference,{...r,status}),'hold');for(const status of ['failed','reversed'])assert.equal(compareVerifiedPayout(plan,r.reference,{...r,status}),'review');assert.equal(compareVerifiedPayout(plan,r.reference,null),'review')});
