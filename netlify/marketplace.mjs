@@ -1,3 +1,4 @@
+import {payoutEnabled,payoutReadiness,adminDispatchPayout,adminReconcilePayout} from './payout-operations.mjs';
 import {salesPeriod,inSalesPeriod} from './sales-period.mjs';
 import {reserveWithdrawal} from './withdrawal-reservation.mjs';
 import crypto from 'node:crypto';
@@ -363,6 +364,9 @@ export async function marketplace(event,action){
  }
  if(!action.startsWith('market-admin-'))throw new HttpError(404,'Huduma haijapatikana.');
  if(!u.isAdmin)throw new HttpError(403,'Huna ruhusa ya admin.');
+ if(action==='market-admin-payout-readiness'&&method==='GET')return payoutReadiness();
+ if(action==='market-admin-payout-dispatch'&&method==='POST')return adminDispatchPayout(u,b);
+ if(action==='market-admin-payout-reconcile'&&method==='POST')return adminReconcilePayout(u,b);
  if(action==='market-admin-financial-summary'&&method==='GET'){
    const [orders,ledger,withdrawals]=await Promise.all([
      walletRows('ebook_orders','amount_tzs,status,verification_test','status=eq.paid&verification_test=eq.false'),
@@ -418,7 +422,7 @@ export async function marketplace(event,action){
      rows('akili_reviews','select=*&order=created_at.desc&limit=200'),rows('akili_audit_logs','select=*&order=created_at.desc&limit=100'),
      one('ebook_site_settings','id=eq.1'),rows('akili_ledger','select=*&order=created_at.desc&limit=1000'),rows('akili_author_invitations','select=id,email,expires_at,accepted_at,email_sent_at,created_at&order=created_at.desc&limit=100'),rows('ebook_admins','select=user_id'),experienceReady().then(ready=>ready?rows('akili_author_links','select=id,label,created_at,expires_at,use_limit,uses,revoked_at&order=created_at.desc&limit=100'):[])]);
    return {books:books.map(x=>({...x,cover_url:assetUrl(x.cover_path)})),profiles:profiles.map(p=>({...p,role:admins.some(a=>a.user_id===p.user_id)?'admin':p.role})),orders,withdrawals,tickets,reviews,audits,settings,ledger,invitations,author_links,experience_ready:await experienceReady(),
-     integration:{database:true,storage:!!process.env.SUPABASE_SERVICE_ROLE_KEY,snippe:!!process.env.SNIPPE_API_KEY,webhook:!!process.env.SNIPPE_WEBHOOK_SECRET,payments_enabled:process.env.SNIPPE_PAYMENTS_ENABLED==='true',email:!!(process.env.RESEND_API_KEY&&process.env.EMAIL_FROM)}};
+     integration:{payouts_enabled:payoutEnabled(),database:true,storage:!!process.env.SUPABASE_SERVICE_ROLE_KEY,snippe:!!process.env.SNIPPE_API_KEY,webhook:!!process.env.SNIPPE_WEBHOOK_SECRET,payments_enabled:process.env.SNIPPE_PAYMENTS_ENABLED==='true',email:!!(process.env.RESEND_API_KEY&&process.env.EMAIL_FROM)}};
  }
  if(action==='market-admin-moderate'&&method==='POST'){
    const book=await one('ebook_books',eq('id',uuid(b.id)));if(!book)throw new HttpError(404,'Kitabu hakipo.');

@@ -1,3 +1,4 @@
+import {payoutWebhook} from '../payout-operations.mjs';
 import {paymentReconciliationPage} from '../payment-reconciliation.mjs';
 import crypto from 'node:crypto';
 import {experienceReady} from '../experience.mjs';
@@ -34,7 +35,7 @@ async function handle(event){
   const method=event.httpMethod;
   const action=new URLSearchParams(event.queryStringParameters?new URLSearchParams(event.queryStringParameters):'').get('action')||'';
   if(method==='OPTIONS')return{statusCode:204,body:''};
-  if(method==='POST'&&!['webhook','sms-webhook'].includes(action)){
+  if(method==='POST'&&!['webhook','sms-webhook','payout-webhook'].includes(action)){
     const origin=event.headers.origin||event.headers.Origin;
     const host=event.headers.host||event.headers.Host;
     if(origin&&host){let parsed;try{parsed=new URL(origin);}catch{throw new HttpError(403,'Origin haijaruhusiwa.');}if(!['https:','http:'].includes(parsed.protocol)||parsed.host.toLowerCase()!==host.toLowerCase())throw new HttpError(403,'Origin haijaruhusiwa.');}
@@ -47,6 +48,7 @@ async function handle(event){
   if(action==='book-page'&&method==='GET')return bookPage(event.queryStringParameters?.slug||'');
   const marketResult=await marketplace(event,action);
   if(marketResult!==undefined)return ok(marketResult);
+  if(action==='payout-webhook'&&method==='POST')return ok(await payoutWebhook(event));
   if(action==='sms-webhook'&&method==='POST')return ok(await receiveSms(event));
   if(action==='config'&&method==='GET')return ok({
     supabase_url:process.env.SUPABASE_URL||'',auth_url:process.env.SUPABASE_AUTH_URL||process.env.SUPABASE_URL||'',publishable_key:process.env.SUPABASE_PUBLISHABLE_KEY||''

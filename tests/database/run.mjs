@@ -7,6 +7,7 @@ const fixtures=[
   'withdrawal-minimum.mjs',
   'admin-author-balance.mjs',
   'withdrawal-reservation.mjs',
+  'payout-pilot.mjs',
 ];
 
 // Each existing fixture creates and closes its own in-memory database. No
@@ -27,4 +28,4 @@ for(const name of fixtures){
     process.exit(result.status||1);
   }
 }
-console.log('Passed 4 isolated SQL fixtures. Full migration-chain and hosted/provider acceptance are separate release gates.');
+console.log('Passed '+fixtures.length+' isolated SQL fixtures. Full migration-chain and hosted/provider acceptance are separate release gates.');
