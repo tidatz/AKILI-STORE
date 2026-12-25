@@ -126,3 +126,32 @@ test('author withdrawal enforces the minimum and safely repeats the same reserva
  for(const call of attempts)assert.deepEqual(JSON.parse(call.opts.body),{p_user_id:uid,p_operation_id:operationId,p_amount:10000,p_phone:'255712345678',p_source:'author'});
  assert.ok(!calls.some(c=>c.path.endsWith('/akili_audit_logs')));
 },{'/rest/v1/rpc/akili_reserve_withdrawal_once':()=>other}));
+
+test('reader revision checks prevent stale cross-device overwrites and recover a lost success response',async()=>{
+ let progress=null;
+ const scope=sha('reader:'+uid+':'+bookId);
+ const overrides={
+  '/rest/v1/akili_entitlements':()=>[{book_id:bookId,user_id:uid,order_id:other}],
+  '/rest/v1/ebook_orders':()=>[{id:other,book_id:bookId,user_id:uid,status:'paid'}],
+  '/rest/v1/akili_reading_progress':(url,opts)=>{
+   if(opts.method==='GET')return progress?[progress]:[];
+   const body=JSON.parse(opts.body);
+   assert.equal(opts.headers.Prefer.includes('return=representation'),true);
+   if(opts.method==='POST'){assert.equal(body.user_id,uid);assert.equal(body.book_id,bookId);assert.match(opts.headers.Prefer,/ignore-duplicates/);if(progress)return [];progress=body;return [progress];}
+   assert.equal(url.searchParams.get('user_id'),'eq.'+uid);assert.equal(url.searchParams.get('book_id'),'eq.'+bookId);
+   if(url.searchParams.get('updated_at')!=='eq.'+progress.updated_at)return [];
+   progress={...progress,...body};return [progress];
+  }
+ };
+ await mock('reader',async()=>{
+  const save=async(page,revision,reader_scope=scope)=>(await request('market-progress',{bookId,page,total_pages:20,revision,reader_scope}));
+  assert.equal((await save(4,null,'wrong')).status,403);
+  assert.equal((await save(4,'bad')).status,400);
+  const a=await (await save(4,null)).json();assert.equal(a.saved,true);
+  const b=await (await save(15,a.revision)).json();assert.equal(b.saved,true);
+  const stale=await (await save(8,a.revision)).json();assert.deepEqual(stale,{saved:false,conflict:true,page:15,revision:b.revision});
+  assert.equal(progress.page,15);
+  const lost=await (await save(15,a.revision)).json();assert.deepEqual(lost,{saved:true,revision:b.revision});
+  const backtrack=await (await save(2,b.revision)).json();assert.equal(backtrack.saved,true);assert.equal(progress.page,2);
+ },overrides);
+});

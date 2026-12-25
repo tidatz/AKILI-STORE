@@ -47,3 +47,28 @@ body,h1,h2,h3,h4{font-family:'DM Sans',system-ui,sans-serif}
 @media(max-width:700px){.sales-filters label{flex:1 1 40%;min-width:0}.workspace-switch summary{font-size:12px;padding:7px}.dash-top-right{gap:5px}.continue-reading{align-items:start;flex-direction:column}}
 .reader-tools{margin:8px auto;max-width:900px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.reader-tools summary{cursor:pointer;font-weight:600}.reader-tools-grid{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.reader-tools-grid button,.reader-tools-grid select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:8px}.reader-tools-grid label{display:grid;gap:4px;font-size:12px}.reader-tools-note,#reader-tool-status{font-size:13px;color:var(--muted);margin:6px 0}.reader-tools pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;padding:12px;background:var(--bg);font:inherit}
 .draft-recovery{padding:12px;margin-bottom:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.draft-recovery p{margin:0 0 8px}#draft-local-status:empty{display:none}
+
+/* Keep purchase controls closer to book discovery without cropping the covers. */
+.catalog-page .editorial-card .cover-box{aspect-ratio:3/4;min-height:0;margin-bottom:8px}
+.catalog-page .editorial-card .cover-box img{object-fit:contain}
+.catalog-page .editorial-card .category{margin-top:6px}
+.catalog-page .editorial-card .author{margin-bottom:12px}
+.catalog-page .catalog-toolbar .search-field{max-width:none}
+.reader-sync{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 16px;font-size:13px;color:var(--muted)}
+.reader-sync button{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--surface);color:var(--ink)}
+#reader-conflict{display:flex;align-items:center;flex-wrap:wrap;gap:8px;width:100%}
+.operation-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.operation-card{display:flex;gap:12px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:14px;min-height:75px;background:var(--surface);overflow-wrap:anywhere}
+.operation-card:hover{border-color:var(--accent)}
+.operation-card span{display:grid;gap:4px;min-width:0}
+.operation-card small{color:var(--muted);font-size:12px;line-height:1.4}
+.operation-card b{font-size:20px;color:var(--accent);flex-shrink:0}
+.operation-card b.operation-blocked{font-size:12px;border:1px solid var(--line);padding:4px 7px;border-radius:6px}
+/* Approved desktop catalog density: five cards when there is room, four below. */
+@media(min-width:1200px){
+ .catalog-page .books-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
+ .catalog-page{padding-top:22px}
+ .catalog-title h1{margin-bottom:12px}
+ .catalog-filters{margin:12px 0 18px}
+ .catalog-results h2{margin-bottom:10px}
+}
