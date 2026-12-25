@@ -193,12 +193,29 @@ export async function marketplace(event,action){
    const protectedFile=await createProtectedReaderFile({book,order,user:u});
    if(a.order_id)await insert('ebook_access_events',{order_id:a.order_id,event_type:'reader_open'});
    else await audit(u,'access.read',book.id,{watermark_ref:protectedFile.reference});
-   return {title:book.title,url:protectedFile.url,slug:book.slug,can_share:publicBook(book).can_share,page:progress?.page||1,protected:true,watermark_ref:protectedFile.reference,appearance:{}};
+   return {title:book.title,url:protectedFile.url,slug:book.slug,can_share:publicBook(book).can_share,page:progress?.page||1,progress_revision:progress?.updated_at||null,reader_scope:sha('reader:'+u.id+':'+book.id),protected:true,watermark_ref:protectedFile.reference,appearance:{}};
  }
  if(action==='market-progress'&&method==='POST'){
    await entitled(u,b.bookId);
    const page=Number(b.page),total_pages=Number(b.total_pages);
    if(!Number.isInteger(page)||!Number.isInteger(total_pages)||page<1||page>total_pages||total_pages>20000)throw new HttpError(400,'Ukurasa si sahihi.');
+   const scope=eq('user_id',u.id)+'&'+eq('book_id',b.bookId);
+   // New readers compare the revision they read, rather than silently overwriting
+   // a different device's progress. Keep the old API contract for cached clients.
+   if(Object.hasOwn(b,'revision')){
+     if(b.reader_scope!==sha('reader:'+u.id+':'+b.bookId))throw new HttpError(403,'Akaunti ya usomaji imebadilika.');
+     if(b.revision!==null&&(typeof b.revision!=='string'||b.revision.length>40||!Number.isFinite(Date.parse(b.revision))))throw new HttpError(400,'Hali ya usomaji si sahihi.');
+     const next=new Date(Math.max(Date.now(),b.revision===null?0:Date.parse(b.revision)+1)).toISOString();
+     const values={page,total_pages,updated_at:next};
+     const changed=b.revision===null
+       ? await supa('/rest/v1/akili_reading_progress?on_conflict=user_id,book_id',{method:'POST',body:{user_id:u.id,book_id:b.bookId,...values},headers:{Prefer:'resolution=ignore-duplicates,return=representation'}})
+       : await patch('akili_reading_progress',scope+'&'+eq('updated_at',b.revision),values);
+     if(changed?.length===1)return {saved:true,revision:changed[0].updated_at};
+     const current=await one('akili_reading_progress',scope,'page,total_pages,updated_at');
+     // A lost response after a successful write can be retried without a conflict.
+     if(current?.page===page&&current?.total_pages===total_pages)return {saved:true,revision:current.updated_at};
+     return {saved:false,conflict:true,page:current?.page||1,revision:current?.updated_at||null};
+   }
    await supa('/rest/v1/akili_reading_progress?on_conflict=user_id,book_id',{method:'POST',body:{user_id:u.id,book_id:b.bookId,page,total_pages,updated_at:new Date().toISOString()},headers:{Prefer:'resolution=merge-duplicates'}});return {saved:true};
  }
  if(action==='market-review'&&method==='POST'){
@@ -417,7 +434,7 @@ export async function marketplace(event,action){
  if(action==='market-admin-data'&&method==='GET'){
    const [books,profiles,orders,withdrawals,tickets,reviews,audits,settings,ledger,invitations,admins,author_links]=await Promise.all([
      rows('ebook_books','select=*&order=created_at.desc'),rows('akili_profiles','select=*&order=created_at.desc&limit=300'),
-     rows('ebook_orders','select=id,book_id,customer_name,customer_email,customer_phone,amount_tzs,status,created_at,paid_at,verification_test&order=created_at.desc&limit=300'),
+     rows('ebook_orders','select=id,book_id,customer_name,customer_email,customer_phone,amount_tzs,status,created_at,paid_at,email_sent_at,verification_test&order=created_at.desc&limit=300'),
      rows('akili_withdrawals','select=*&order=created_at.desc&limit=200'),rows('akili_support_tickets','select=*&order=created_at.desc&limit=200'),
      rows('akili_reviews','select=*&order=created_at.desc&limit=200'),rows('akili_audit_logs','select=*&order=created_at.desc&limit=100'),
      one('ebook_site_settings','id=eq.1'),rows('akili_ledger','select=*&order=created_at.desc&limit=1000'),rows('akili_author_invitations','select=id,email,expires_at,accepted_at,email_sent_at,created_at&order=created_at.desc&limit=100'),rows('ebook_admins','select=user_id'),experienceReady().then(ready=>ready?rows('akili_author_links','select=id,label,created_at,expires_at,use_limit,uses,revoked_at&order=created_at.desc&limit=100'):[])]);
